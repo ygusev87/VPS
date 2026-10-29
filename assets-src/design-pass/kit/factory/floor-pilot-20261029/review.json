@@ -1,0 +1,78 @@
+{
+  "status": "asset-ready-runtime-deferred-owner-pause",
+  "date": "2026-10-29T08:55:03.126752+00:00",
+  "pause": {
+    "source": "Claude m0622, owner pause relayed 2026-10-29T08:39:18Z",
+    "readRevision": 1320,
+    "resume": "Only after a new direct owner instruction"
+  },
+  "scope": "One new transparent floor scuff asset and kit entry; no runtime/source changes or push",
+  "asset": {
+    "size": [
+      1024,
+      375
+    ],
+    "sourceSize": [
+      2073,
+      759
+    ],
+    "bytes": 25974,
+    "sha256": "fe712cf7adbabe92f404f24d4b640ea7f47c5a509abfd3d6743bba0f6b2a88c9",
+    "sourceSha256": "c021cf4f16418497440cd23549d2ae20ae62cd3216fb822c6d54aaf1089e4749",
+    "bboxAlpha115": [
+      47,
+      28,
+      984,
+      339
+    ],
+    "alphaNonzeroFraction": 0.048632812499999956,
+    "alpha115Fraction": 0.012244791666666666,
+    "borderMaxAlpha": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "checks": {
+    "npmTest": {
+      "result": "PASS",
+      "tests": 88,
+      "files": 17,
+      "startedAt": "2026-10-29T15:47:10+07:00",
+      "log": ".scratch/floor-pilot-20261029/npm-test.log"
+    },
+    "typecheck": {
+      "result": "PASS",
+      "exitCode": 0,
+      "log": ".scratch/floor-pilot-20261029/typecheck.log"
+    },
+    "fullCanvasBuildByteVerification": "PASS",
+    "baselineSha256": {
+      "result": "PASS",
+      "files": 22
+    },
+    "kitOriginalEntriesPreserved": true,
+    "browser": "10 viewed native PNG and fresh fallback DOM result; details in browser.json"
+  },
+  "limits": [
+    "Fixture adds proposed decal to actual FactoryMap; production integration not performed",
+    "No general Input/story/cart motion/iPad/PWA/FPS/VRAM verification",
+    "Missing piece fallback is deliberate load omission, not network failure",
+    "New fixture path after move to .scratch was not reopened"
+  ],
+  "resources": {
+    "builtinImageGenCalls": 4,
+    "TripoCalls": 0,
+    "paidApiCalls": 0
+  },
+  "localEvidence": ".scratch/floor-pilot-20261029/",
+  "cleanup": {
+    "server5370": "stopped",
+    "tab2": "closed",
+    "viewport": "reset",
+    "ownTemporaryFiles": "moved inside project",
+    "workers": "pause instructions sent to existing model and voice chats"
+  },
+  "next": "Keep paused. After new owner resume, Claude may integrate the single asset using placement.json and review it in game."
+}

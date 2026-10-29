@@ -1,0 +1,39 @@
+[
+  {
+    "attempt": 1,
+    "prompt": "Use case: stylized-concept.\nAsset type: a single transparent ground wear decal for a small industrial workshop game.\nPrimary request: subtle sparse abrasions and fine gray-brown dust next to a rail-cart foundation, seen exactly from above, orthographic, no perspective.\nCanvas: very wide landscape, aspect ratio 14:4.05 (approximately 3.46:1). This entire rectangular image will cover a 14 by 4.05 metre zone. Transparent background.\nComposition: most of the canvas completely empty and transparent. Place two irregular narrow scattered bands of fine dusty scuffs near the top and bottom: upper band around 10–16% image height, lower band around 85–91% image height. Keep their ends inside 9–90% image width. Keep the broad central 22–78% height completely transparent. Bands must be broken, uneven and asymmetrical, not continuous parallel stripes or a frame. A few hairline horizontal scrape marks and small soft dusty speckles, with occasional tiny slightly lighter rubbed marks. Long direction goes left to right. No strong central blob.\nStyle: hand-painted, soft realistic game environment illustration matching a clean warm factory; restrained muted warm charcoal and light gray, fine natural irregular wear. The existing floor below will provide its own texture and grid.\nConstraints: render ONLY wear marks with genuine alpha transparency; no underlying concrete, tiles, slab, paper, neutral background, checkerboard pattern, oil puddles, rails, sleepers, wheels, wagon, objects, cast shadows, glow, borders, lines marking a rectangle, text or watermark. No rubber tread or tyre-track pattern: this cart runs on steel rails. Soft scattered fading edges with fully transparent padding on all four sides. Avoid a large opaque dusty rectangle. Keep the visual quiet, sparse and locally detailed.",
+    "transparent_background": true,
+    "tool": "builtin image_gen",
+    "source": "exec-f35938e4-e5ac-4537-a4d0-820fa5b7476e.png",
+    "status": "rejected: broad continuous dirt bands",
+    "localRaw": ".scratch/floor-pilot-20261029/rejected-1.png"
+  },
+  {
+    "attempt": 2,
+    "prompt": "Edit the attached decal. Keep its wide canvas, true transparent background, empty central region, and two horizontal zones of marks.\nChange ONLY the marks: remove all gravel, stones, raised bumps, and all continuous opaque earth or concrete substrate. The current broad dark bands look like strips of dirt; replace them with very sparse flat abrasion marks: many small separated dry-brush hairline gray scrapes and tiny diffuse charcoal dust flecks. In each horizontal zone at least 80 percent of the area must be transparent gaps. The finished output must look like a light scattering of flat fine scratches, never a solid dark strip. No shading, shadows, relief, pebble highlights, tyres, tread patterns, oil, floor background, tiles, rails or objects. Fade marks at the ends; preserve generous transparent border. Make both groups asymmetrical with different short interrupted horizontal marks, gentle warm-gray tones. It will be softly blended over existing pale tiled flooring. Transparent alpha output.",
+    "transparent_background": true,
+    "tool": "builtin image_gen",
+    "source": "exec-c3ea6dfb-c84e-4d60-915d-cc63515d32d2.png",
+    "status": "rejected: broad continuous dirt bands",
+    "localRaw": ".scratch/floor-pilot-20261029/rejected-2.png"
+  },
+  {
+    "attempt": 3,
+    "prompt": "Use case: stylized-concept. Create a transparent PNG texture containing ONLY isolated fine scratch marks and tiny rubbed scuffs for an industrial game floor. Think scanned dry pencil and dry brush strokes on TRANSPARENT empty space. Flat graphic marks, no physical surface.\nWide canvas about 3.5:1. Two loose rows of short marks, one near the top edge and one near the bottom edge, with a very large empty transparent gap between. Each row has about eight separate groups, with long completely transparent gaps between groups. Each group consists of 3 to 6 very thin broken horizontal warm-gray pencil-like strokes and a few tiny charcoal speckles. Some strokes gently curve. Vary length and arrangement asymmetrically. The marks should cover less than 8% of the entire image. Transparent margin around every edge. Neutral gray palette, delicate hand-painted realism, soft feathered stroke tips.\nAbsolutely no continuous band, no solid strip, no soil, no gravel, no stones, no raised texture, no floor or slab under the strokes, no concrete background, no grids, no tyre tread, no oil, no shadows, no perspective, no objects, no text. Genuinely transparent background between and around every mark.",
+    "transparent_background": true,
+    "tool": "builtin image_gen",
+    "source": "exec-5ec61ccd-36b9-4f8a-8489-27ab30f39799.png",
+    "status": "rejected: upper row hidden under plate; too little visible at full opacity",
+    "localRaw": ".scratch/floor-pilot-20261029/rejected-3.png"
+  },
+  {
+    "attempt": 4,
+    "prompt": "Edit this transparent scratch texture for exact placement. Preserve its 2073 by 758 wide transparent canvas, all isolated fine gray scratch strokes, and their small scale and low-opacity hand-drawn style. Move the ENTIRE upper row upward so its visual center is at y=65 pixels (8.6% canvas height). Move the ENTIRE lower row downward so its visual center is at y=697 pixels (92% canvas height). Keep the row height about 45 pixels. Keep all marks inside the image with at least 30 transparent pixels above and below. This relocation is the main change: the area from y=100 through y=660 must be entirely transparent, otherwise the scratches disappear underneath the existing rail base in the game. Keep the marks as separate broken thin scratch groups, never solid strips. Vary their horizontal spacing and lengths a little so the rows do not look mechanically repeated. Nothing else: no floor, dirt substrate, pebbles, shadow, objects, rails, text or painted background. Actual alpha transparency.",
+    "transparent_background": true,
+    "tool": "builtin image_gen",
+    "source": "exec-223c6c00-090d-4fa1-a71e-b463f58f3e6e.png",
+    "reference": "rejected-3.png",
+    "status": "accepted in fixture at opacity 0.55; runtime deferred by owner pause",
+    "localRaw": "assets-src/design-pass/kit/factory/floor-pilot-20261029/source.png"
+  }
+]

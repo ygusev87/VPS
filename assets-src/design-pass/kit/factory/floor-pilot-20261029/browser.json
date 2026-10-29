@@ -1,0 +1,280 @@
+{
+  "source": "Normalized from actual DOM data-result and native captures returned by CUA; no screenshot transformations.",
+  "states": [
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-strong-rejected.png",
+      "view": "cart",
+      "mode": "new",
+      "opacity": 1,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 41.88173226983861,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-new.png",
+      "view": "cart",
+      "mode": "new",
+      "opacity": 0.55,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 41.88173226983861,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-old.png",
+      "view": "cart",
+      "mode": "old",
+      "opacity": 0.55,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 41.88173226983861,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-close-old.png",
+      "view": "close",
+      "mode": "old",
+      "opacity": 0.55,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 99.8318048612183,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-close-new.png",
+      "view": "close",
+      "mode": "new",
+      "opacity": 0.55,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 99.8318048612183,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-1024-all.png",
+      "view": "all",
+      "mode": "new",
+      "opacity": 0.55,
+      "viewport": [
+        1024,
+        768
+      ],
+      "ppu": 7.551499800593376,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-390-new.png",
+      "view": "cart",
+      "mode": "new",
+      "opacity": 0.55,
+      "viewport": [
+        390,
+        844
+      ],
+      "ppu": 15.983609064426247,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-390-old.png",
+      "view": "cart",
+      "mode": "old",
+      "opacity": 0.55,
+      "viewport": [
+        390,
+        844
+      ],
+      "ppu": 15.983609064426247,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-390-close-old.png",
+      "view": "close",
+      "mode": "old",
+      "opacity": 0.55,
+      "viewport": [
+        390,
+        844
+      ],
+      "ppu": 65.79824142864271,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    },
+    {
+      "capture": ".scratch/floor-pilot-20261029/qa/floor-390-close-new.png",
+      "view": "close",
+      "mode": "new",
+      "opacity": 0.55,
+      "viewport": [
+        390,
+        844
+      ],
+      "ppu": 65.79824142864271,
+      "ready": true,
+      "quality": 2,
+      "dpr": 1,
+      "allModelsLoaded": true,
+      "overflow": false,
+      "unchangedSceneMeshIds": true,
+      "originalMeshCount": 222,
+      "pickables": 54,
+      "pickIdsUnchanged": true,
+      "newDecalRayHits": 0,
+      "logs": []
+    }
+  ],
+  "fallback": {
+    "viewport": [
+      390,
+      844
+    ],
+    "ready": true,
+    "quality": 2,
+    "dpr": 1,
+    "allModelsLoaded": true,
+    "overflow": false,
+    "unchangedSceneMeshIds": true,
+    "originalMeshCount": 222,
+    "pickables": 54,
+    "pickIdsUnchanged": true,
+    "layer": null,
+    "logs": [],
+    "capture": null,
+    "description": "Fresh page with new piece omitted from loadKit; DOM result read before owner-pause cleanup. Not network failure; no saved screenshot."
+  },
+  "layer": {
+    "material": "MeshStandardMaterial",
+    "depthWrite": false,
+    "depthTest": true,
+    "transparent": true,
+    "noAO": true,
+    "cast": false,
+    "receive": true,
+    "order": 0,
+    "position": [
+      -42.6,
+      0.011,
+      7.425
+    ],
+    "bounds": {
+      "min": [
+        -49.6,
+        0.010999999999999876,
+        5.399999904632568
+      ],
+      "max": [
+        -35.6,
+        0.011000000000000123,
+        9.450000095367432
+      ]
+    },
+    "textureSize": [
+      1024,
+      375
+    ]
+  },
+  "cleanup": {
+    "server5370": "stopped/session14136",
+    "tab2": "closed",
+    "viewport": "reset"
+  }
+}

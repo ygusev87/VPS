@@ -1,0 +1,27 @@
+{
+  "size": [
+    1024,
+    375
+  ],
+  "sourceSize": [
+    2073,
+    759
+  ],
+  "bytes": 25974,
+  "sha256": "fe712cf7adbabe92f404f24d4b640ea7f47c5a509abfd3d6743bba0f6b2a88c9",
+  "sourceSha256": "c021cf4f16418497440cd23549d2ae20ae62cd3216fb822c6d54aaf1089e4749",
+  "bboxAlpha115": [
+    47,
+    28,
+    984,
+    339
+  ],
+  "alphaNonzeroFraction": 0.048632812499999956,
+  "alpha115Fraction": 0.012244791666666666,
+  "borderMaxAlpha": [
+    0,
+    0,
+    0,
+    0
+  ]
+}

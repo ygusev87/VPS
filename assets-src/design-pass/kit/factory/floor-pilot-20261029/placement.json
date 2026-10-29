@@ -1,0 +1,23 @@
+{
+  "piece": "factory-floor-rail-scuffs",
+  "file": "public/textures/kit/factory/factory-floor-rail-scuffs-a.webp",
+  "rect": {
+    "x0": -49.6,
+    "x1": -35.6,
+    "z0": 5.4,
+    "z1": 9.45
+  },
+  "grow": 0,
+  "y": 0.011,
+  "order": 0,
+  "opacity": 0.55,
+  "rotationY": 0,
+  "castShadow": false,
+  "receiveShadow": true,
+  "raycast": "noop",
+  "newPickOrCollider": false,
+  "uv": "Full canvas, U→+X, image top→−Z. No crop/repeat/re-anchor.",
+  "aspect": "Raster 1024×375, full plane 14×4.05; X/Z world texel scales differ intentionally (about 1.266 ratio). No geometric object reconstruction.",
+  "fallback": "If piece unavailable add nothing; retain all existing floor and decals.",
+  "status": "Asset pilot checkpoint; runtime integration deferred by owner pause m0622."
+}
