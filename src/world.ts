@@ -145,7 +145,7 @@ export class World {
   }
 
   /** Attach a finished wire. Returns false for a duplicate or a loop onto itself. */
-  attachWire(wire: Wire, b: Terminal): boolean {
+  attachWire(wire: Wire, b: Terminal, restoring = false): boolean {
     if (b === wire.a) return false;
     const dup = this.wires.some((w) => (w.a === wire.a && w.b === b) || (w.a === b && w.b === wire.a));
     if (dup) return false;
@@ -153,7 +153,7 @@ export class World {
     this.loose.delete(wire);
     this.wires.push(wire);
     this.dirty = true;
-    this.emit({ type: 'wireAdded', wire });
+    if (!restoring) this.emit({ type: 'wireAdded', wire });
     return true;
   }
 

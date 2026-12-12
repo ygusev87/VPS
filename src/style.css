@@ -1927,3 +1927,61 @@ body.on-map .traces {
 @media (max-width: 354px) {
   .brand-text h1 { font-size: 14px; letter-spacing: .06em; }
 }
+
+.try-light {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 10px;
+  background: linear-gradient(110deg, #273450, #334773);
+  border-radius: 14px;
+  margin-bottom: 12px;
+  color: #ffda85;
+}
+.try-light strong { font-size: 16px; color: white; }
+.try-light img { width: 64px; }
+.study-controls {
+  position: absolute;
+  left: calc(var(--safe-l) + 14px);
+  bottom: calc(var(--safe-b) + 14px);
+  display: flex;
+  gap: 5px;
+}
+.study-controls[hidden] { display: none; }
+body.in-study .shelf { display: none; }
+
+body.in-study .mission { left: calc(var(--safe-l) + 14px); }
+@media (orientation: landscape) and (max-height: 560px) {
+  body.in-study .brand { visibility: hidden; }
+  body.in-study .mission { top: calc(var(--safe-t) + 10px); max-width: 50vw; padding: 4px 6px; gap: 6px; }
+  body.in-study .mission img { width: 36px; height: 36px; }
+  body.in-study .mission h3 { font-size: 13px; line-height: 15px; }
+  body.in-study .mission p { display: none; }
+  body.in-study .study-controls { bottom: calc(var(--safe-b) + 10px); }
+}
+.study-controls button, .inv-repair, .inv-replay {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 48px;
+  height: 48px;
+  font-size: 24px;
+  color: var(--navy);
+  background: var(--card-soft);
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.study-controls button[aria-pressed=true] { border: 2px solid var(--teal); background: #dcf5ed; }
+.study-controls img { width: 42px; height: 42px; }
+.inv-repair, .inv-replay { position: absolute; bottom: 5px; width: 36px; height: 36px; font-size: 18px; }
+.inv-repair { left: 6px; }
+.inv-replay { right: 6px; background: var(--teal); color: white; }
+@media (max-width: 630px) {
+  .study-controls { bottom: calc(var(--safe-b) + 78px); }
+  .try-light { padding: 4px; gap: 3px; }
+  .try-light img { width: 40px; }
+  .try-light strong { font-size: 14px; }
+}

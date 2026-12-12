@@ -49,6 +49,8 @@ export class Input {
   /** Buttons held by a second finger while the first holds another (pointer → part, where it pressed). */
   private holds = new Map<number, { part: Part; point: THREE.Vector3 | null }>();
   enabled = true;
+  /** The light experiment allows moving parts and pressing the switch while preserving both loops. */
+  allowWiring = true;
 
   constructor(
     private stage: Stage,
@@ -147,13 +149,13 @@ export class Input {
     const hit = this.stage.raycast(x, y, this.world.parts.flatMap((p) => p.pickables))[0];
     const part = hit?.object.userData.part as Part | undefined;
     const control = !!part && part.controlAt(hit!.object, hit!.point);
-    const t = this.terminalAt(x, y);
+    const t = this.allowWiring ? this.terminalAt(x, y) : null;
     if (t && !(control && !this.onPost(t, x, y))) return this.startWire(t);
 
     // Wires lie on top of parts, so they get the first look — except over a
     // button or key, where the press goes to the part (unless a hint is
     // pointing at that very wire).
-    let wire = this.wireAt(x, y);
+    let wire = this.allowWiring ? this.wireAt(x, y) : null;
     if (wire && control && wire !== this.hooks.preferredWire?.()) wire = null;
     if (wire) this.mode = { kind: 'press-wire', wire, x, y };
     else if (part && part.pressStart(hit!.object, hit!.point)) {

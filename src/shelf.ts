@@ -4,6 +4,7 @@ import type { Album, Sticker } from './album';
 import type { Level } from './levels';
 import type { Invention } from './saves';
 import { ALL_ITEMS, GROUPS, itemKey } from './parts/catalog';
+import { replayable } from './experiment';
 import { thumb } from './thumbs';
 
 export interface ShelfHooks {
@@ -14,6 +15,7 @@ export interface ShelfHooks {
   onSave(): 'saved' | 'empty' | 'full';
   onFavorite(id: string): boolean;
   onLoad(inv: Invention): void;
+  onStudy(kind: 'try' | 'repair' | 'replay', inv?: Invention): void;
   onDelete(inv: Invention, sure: boolean): void;
   inventions(): Invention[];
   onMachines(): void;
@@ -68,6 +70,11 @@ export class Shelf {
       const t = e.target as HTMLElement;
       if (t === this.machSheet || t.closest('.sheet-close')) {
         this.machSheet.hidden = true;
+        return;
+      }
+      if (t.closest('.try-light')) {
+        this.machSheet.hidden = true;
+        this.hooks.onStudy('try');
         return;
       }
       const card = t.closest<HTMLElement>('.mach-card');
@@ -144,7 +151,9 @@ export class Shelf {
         return;
       }
       this.invSheet.hidden = true;
-      this.hooks.onLoad(inv);
+      if (t.closest('.inv-repair')) this.hooks.onStudy('repair', inv);
+      else if (t.closest('.inv-replay')) this.hooks.onStudy('replay', inv);
+      else this.hooks.onLoad(inv);
     });
     this.updateCount();
   }
@@ -233,7 +242,12 @@ export class Shelf {
     const list = this.hooks.machines();
     const n = list.filter((m) => m.done).length;
     this.machSheet.querySelector('h2')!.innerHTML = `Мастерская <span class="sheet-sub">${n} из ${list.length}</span>`;
-    this.machSheet.querySelector('.sheet-body')!.innerHTML = `<div class="inv-grid">${list
+    this.machSheet.querySelector('.sheet-body')!.innerHTML = `<button class="try-light">
+      <img alt="" src="${thumb('bulb:warm', true)}"/><span>→</span>
+      <img alt="" src="${thumb('lightSensor', true)}"/><span>→</span>
+      <img alt="" src="${thumb('ferris', true)}"/>
+      <strong>Опыт со светом</strong><span>▶</span>
+    </button><div class="inv-grid">${list
       .map(
         (m, i) => `<button class="mach-card${m.done ? ' is-done' : ''}" data-id="${m.level.id}" aria-label="${m.level.title}">
           ${m.pic ? '<img class="mach-photo" alt=""/>' : machinePreview(m.level)}
@@ -256,6 +270,8 @@ export class Shelf {
         <button class="inv-open" aria-label="Открыть копию"><img alt=""/></button>
         <button class="inv-star" aria-pressed="${!!i.favorite}" aria-label="В избранное">${i.favorite ? '★' : '☆'}</button>
         <button class="inv-del" aria-label="Выбросить">${CROSS}</button>
+        ${i.wires.length ? '<button class="inv-repair" aria-label="Почини мою схему">🛠️</button>' : ''}
+        ${replayable(i) ? '<button class="inv-replay" aria-label="Как это работает">▶</button>' : ''}
       </div>`).join('')}
     </div>`;
     const personal = list.filter(i => !i.machine).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));

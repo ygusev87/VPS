@@ -25,7 +25,7 @@ import { Belt, interact, Laser, Launcher, Magnet, Mirror, tracePath } from './pa
 import { Album, type Sticker } from './album';
 import { Shelf } from './shelf';
 import { deleteInvention, loadInventions, saveInvention, toggleFavorite } from './inventions';
-import { capture, keepPlace, placeKept, restore, snapshot, type Invention } from './saves';
+import { capture, keepPlace, placeKept, restore, restoreWire, snapshot, type Invention } from './saves';
 import { FireTruck, Helicopter, RaceTrack, TrafficLight } from './parts/fun';
 import { Dynamo } from './parts/more';
 import { loadModels, releaseUnused } from './parts/assets';
@@ -34,7 +34,8 @@ import { PerfMeter } from './perf';
 import { releaseScene } from './scene-resources';
 import { Stage } from './stage';
 import { loadProgress, saveProgress } from './storage';
-import { renderThumbs } from './thumbs';
+import { experiment, lightTable, repairHint, sameLinks, type Output, type Table } from './experiment';
+import { renderThumbs, thumb } from './thumbs';
 import { drawTraces } from './traces';
 import { Voice, type PhraseId } from './voice';
 import { Wire } from './wires';
@@ -172,7 +173,8 @@ const hud = new Hud(stage, {
   onRestart: () => {
     sfx.unlock();
     sfx.pop();
-    if (mapName) void startMap(mapName, true);
+    if (study) beginStudy(study);
+    else if (mapName) void startMap(mapName, true);
     else if (level === FREE_PLAY) replaceTable(null);
     else startLevel(level, false, true, null);
   },
@@ -195,6 +197,12 @@ const hud = new Hud(stage, {
     saveProgress(progress);
   },
   onNight: (on) => {
+    if (study && study.kind !== 'repair') {
+      stage.setNight(on);
+      applyNight(on);
+      hud.setNight(on);
+      return;
+    }
     progress.night = on;
     stage.setNight(on);
     Part.night = on;
@@ -205,7 +213,9 @@ const hud = new Hud(stage, {
   onResetView: () => frameParts(),
   onReplay: () => {
     sfx.unlock();
-    if (map) map.replay();
+    if (study) voice.say(study.kind === 'repair' ? (study.phase === 'done' ? 'win' : 'connect')
+      : study.kind === 'replay' ? 'lightTip' : 'tapSwitch', 0);
+    else if (map) map.replay();
     else voice.say(level.intro, 0);
   },
   onPickLevel: (l) => {
@@ -270,6 +280,10 @@ const shelf = new Shelf(album, {
     sfx.unlock();
     sfx.pop();
     voice.say(empty ? 'inventionsEmpty' : 'inventions', 0);
+  },
+  onStudy: (kind, original) => {
+    if (kind === 'try') beginStudy({ kind, output: 'ferris', used: false });
+    else if (original) beginStudy(kind === 'repair' ? { kind, original, phase: 'choose' } : { kind, original, elapsed: 0, connected: false });
   },
   onSave: () => {
     sfx.unlock();
@@ -430,7 +444,7 @@ function frameParts(instant = false) {
   // Leave room for parts that will come from the panel.
   if (level.tray.length && level !== FREE_PLAY) pts.push(new THREE.Vector3(4, 0, -2), new THREE.Vector3(4, 0, 2));
   if (!pts.length) pts.push(new THREE.Vector3(-5, 0, -3), new THREE.Vector3(5, 0, 3));
-  stage.frame(pts, instant, starterPair() ? 62 : undefined);
+  stage.frame(pts, instant, starterPair() || study ? 62 : undefined);
 }
 
 function preplaced(kind: PartKind) {
@@ -612,7 +626,7 @@ type TableKept = Pick<Invention, 'parts' | 'wires'>;
 /** The table as data for keeping (without the id and time a saved invention has). */
 function tableKept(withMap = false): TableKept | null {
   const t = capture(world, '', withMap);
-  return t && { parts: t.parts, wires: t.wires };
+  return t ? { parts: t.parts, wires: t.wires } : withMap ? null : { parts: [], wires: [] };
 }
 
 /**
@@ -642,6 +656,120 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => keepPlay(true));
 
+type Study = { kind: 'try'; output: Output; used: boolean }
+  | { kind: 'replay'; original: Table; elapsed: number; connected: boolean }
+  | { kind: 'repair'; original: Table; phase: 'choose' | 'fix' | 'done' };
+let study: Study | undefined;
+const controls = document.createElement('div');
+controls.className = 'study-controls';
+controls.hidden = true;
+hudRoot().append(controls);
+
+function hudRoot() {
+  return document.getElementById('hud')!;
+}
+
+function showStudy(mode: Study) {
+  const output = mode.kind === 'try' ? mode.output : 'ferris';
+  const run = mode.kind === 'try';
+  const repair = mode.kind === 'repair';
+  const tip = repair ? (mode.phase === 'choose' ? 'Сними один провод' : mode.phase === 'fix' ? 'Верни провод на место' : 'Схема восстановлена!')
+    : run ? (output === 'bell' ? 'Как позвонить светом?' : 'Что включит свет?') : 'Как свет включает колесо';
+  const label = repair ? 'Почини мою схему' : run ? 'Опыт со светом' : 'Повтор на копии';
+  const mission = hudRoot().querySelector('.mission')!;
+  mission.querySelector('h3')!.textContent = tip;
+  mission.querySelector('p')!.textContent = label;
+  mission.querySelector('img')!.src = thumb(repair ? 'battery' : output, true);
+  controls.hidden = false;
+  controls.innerHTML = `<button data-study="back" aria-label="Вернуться на стол">←</button>
+    ${repair ? `<button data-study="repeat" aria-label="Ещё раз">↻</button>` : `
+      <button data-study="repeat" aria-label="Повторить">↻</button>
+      <button data-study="ferris" aria-label="Колесо" aria-pressed="${run && output === 'ferris'}"><img alt="" src="${thumb('ferris', true)}"></button>
+      <button data-study="bell" aria-label="Звонок" aria-pressed="${run && output === 'bell'}"><img alt="" src="${thumb('bell', true)}"></button>`}`;
+  controls.onclick = e => {
+    const action = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.study;
+    if (!action || input.busy) return;
+    if (action === 'back') startLevel(FREE_PLAY);
+    else if (action === 'repeat') beginStudy(mode);
+    else if (action === 'ferris' || action === 'bell') beginStudy({ kind: 'try', output: action, used: false });
+  };
+}
+
+function beginStudy(mode: Study) {
+  // Changing the output preserves the child's arrangement. Repeat deliberately starts over.
+  const layout = mode.kind === 'try' && study?.kind === 'try' && mode !== study ? tableKept() : null;
+  sfx.unlock();
+  startLevel(experiment, true, false);
+  study = mode;
+  let copy: Table;
+  if (mode.kind === 'try') {
+    mode.used = false;
+    copy = lightTable(mode.output, stage.portrait);
+    if (layout && layout.parts.length === copy.parts.length) {
+      copy.parts.forEach((part, i) => {
+        part.x = layout.parts[i].x;
+        part.z = layout.parts[i].z;
+      });
+    }
+  } else if (mode.kind === 'replay') {
+    mode.elapsed = 0;
+    mode.connected = false;
+    const lamp = mode.original.parts.findIndex(p => p.kind === 'bulb');
+    const index = mode.original.wires.findIndex(w => w.a[0] === lamp || w.b[0] === lamp);
+    copy = {
+      parts: mode.original.parts.map(p => p.kind === 'lightSensor' ? { ...p, closed: false } : p),
+      wires: mode.original.wires.filter((_, i) => i !== index),
+    };
+    input.enabled = false;
+  } else {
+    mode.phase = 'choose';
+    copy = mode.original;
+  }
+  restore(world, copy);
+  for (const p of world.parts) p.locked = true;
+  input.allowWiring = mode.kind !== 'try';
+  document.body.classList.add('in-study');
+  showStudy(mode);
+  if (mode.kind !== 'repair') {
+    stage.setNight(true);
+    applyNight(true);
+    hud.setNight(true);
+  }
+  frameParts(true);
+  voice.say(mode.kind === 'try' ? 'tapSwitch' : mode.kind === 'repair' ? 'loaded' : 'lightTip', 0);
+}
+
+function updateStudy(mode: Study, dt: number) {
+  if (mode.kind === 'replay') {
+    mode.elapsed += dt;
+    if (!mode.connected && mode.elapsed >= 1.5) {
+      mode.connected = true;
+      const lamp = mode.original.parts.findIndex(p => p.kind === 'bulb');
+      const link = mode.original.wires.find(w => w.a[0] === lamp || w.b[0] === lamp)!;
+      restoreWire(world, link, world.parts);
+    }
+  } else if (mode.kind === 'repair' && mode.phase === 'fix' && world.wires.length === mode.original.wires.length) {
+    const now = tableKept();
+    if (now && sameLinks(now, mode.original)) {
+      mode.phase = 'done';
+      setHint(null);
+      sfx.win();
+      hud.celebrate();
+      voice.say('win', 0);
+      showStudy(mode);
+    }
+  }
+}
+
+function studyHint(mode: Study): Hint | null {
+  if (mode.kind === 'try' && !mode.used) {
+    const part = world.parts.find(p => p.kind === 'switch');
+    if (part) return { type: 'tap', part, phrase: 'tapSwitch' };
+  }
+  if (mode.kind === 'repair' && mode.phase === 'fix') return repairHint(world, mode.original);
+  return null;
+}
+
 function replaceTable(next: TableKept | null) {
   const before = level === FREE_PLAY && !map ? tableKept() : readDraft<TableKept>('table');
   startLevel(FREE_PLAY, false, !next, next);
@@ -649,6 +777,17 @@ function replaceTable(next: TableKept | null) {
 }
 
 function changeScene() {
+  if (study) {
+    study = undefined;
+    controls.hidden = true;
+    controls.onclick = null;
+    document.body.classList.remove('in-study');
+    input.enabled = true;
+    input.allowWiring = true;
+    stage.setNight(progress.night);
+    applyNight(progress.night);
+    hud.setNight(progress.night);
+  }
   hud.offerUndo();
   keepPlay(true);
   sceneId++;
@@ -677,7 +816,7 @@ function startLevel(l: Level, instant = false, speak = true, replacement?: Table
   hintShownOnce = false;
   hud.showNext(false);
   hud.setLevel(l, progress.done);
-  if (draft?.parts.length) restore(world, draft);
+  if (draft && Array.isArray(draft.parts)) restore(world, draft);
   else l.parts.forEach((p, i) => {
     // Layouts are drawn for landscape; on a tall screen lay them top-to-bottom.
     const [x, z] = stage.portrait && !l.fixed ? [p.fz * 5.5, p.fx * 6.5] : [p.fx * 6.5, p.fz * 4.4];
@@ -798,6 +937,10 @@ world.on((e) => {
       if (e.wire.b) fx.burst(e.wire.b.attachPoint(tmp).clone(), 16);
       break;
     case 'wireRemoved':
+      if (study?.kind === 'repair' && study.phase !== 'fix') {
+        study.phase = 'fix';
+        showStudy(study);
+      }
       sfx.unsnap();
       break;
     case 'partAdded':
@@ -806,6 +949,11 @@ world.on((e) => {
       if (e.type === 'partRemoved') sfx.pop();
       break;
     case 'switch':
+      if (study?.kind === 'try' && e.part.kind === 'switch') {
+        study.used = true;
+        if (study.output === 'ferris') hudRoot().querySelector('.mission h3')!.textContent =
+          e.part.closed ? 'Что будет, если выключить свет?' : 'Как снова запустить колесо?';
+      }
       if (e.part.kind === 'button') sfx.press(e.part.closed);
       else if (e.part.kind !== 'xylophone' && e.part.kind !== 'drum') sfx.click();
       break;
@@ -850,14 +998,15 @@ function updateHint(dt: number) {
   // Free play is the child's own experiment: nudge later than in missions.
   const free = level === FREE_PLAY || !!level.sandbox;
   // In a task, a problem's culprit is never a wire its plan wants while another would do.
-  const problem = problemHint(world, map || free ? undefined : plannedWires(world, level));
+  if (study?.kind === 'replay') return setHint(null);
+  const problem = problemHint(world, study || map || free ? undefined : plannedWires(world, level));
   if (problem) return setHint(problem);
   if (won) return setHint(null);
   const idle = performance.now() - lastTouch;
   const starter = starterPair();
   const wait = QUICK_HINTS ? 300 : starter ? (world.wires.length ? 3000 : 4000)
     : free ? (hintShownOnce ? 9000 : 4000) : hintShownOnce ? 6000 : 1600;
-  const raw = map ? map.hint(trayLeft) : starter && !world.wires.length ? levelHint(world, LEVELS[0], trayLeft)
+  const raw = study ? studyHint(study) : map ? map.hint(trayLeft) : starter && !world.wires.length ? levelHint(world, LEVELS[0], trayLeft)
     : free ? sandboxHint(world) : levelHint(world, level, trayLeft);
   // Never ask for a wire the posts can't take (shaped sockets join only their own shape).
   const h = raw?.type === 'connect' && !fits(raw.from, raw.to) ? null : raw;
@@ -1149,7 +1298,8 @@ function watchCarry(dt: number) {
 let last = performance.now();
 function frame(now: number) {
   const realDt = Math.min(0.5, (now - last) / 1000);
-  const dt = Math.min(0.05, realDt);
+  const slow = study?.kind === 'replay' && study.elapsed < 3.5;
+  const dt = Math.min(0.05, realDt * (slow ? 0.3 : 1));
   last = now;
   stage.update(dt);
   stage.busy = input.busy;
@@ -1185,6 +1335,7 @@ function frame(now: number) {
       hud.setMapMode(mapName!, level.title, score);
     }
   }
+  if (study) updateStudy(study, Math.min(0.1, realDt));
   world.update(dt);
   // The factory hall's background sound (none elsewhere).
   sfx.setHall(map instanceof FactoryMap ? map.hallSound : 0);
@@ -1197,7 +1348,7 @@ function frame(now: number) {
       hud.setLevel(level, progress.done);
     }
   }
-  if (!won && level !== FREE_PLAY) {
+  if (!study && !won && level !== FREE_PLAY) {
     // Real time, not the frame-capped dt: on a busy device a lit LED still counts after half a second.
     goalHeld = level.goal(world) ? goalHeld + realDt : 0;
     if (goalHeld > 0.5) win();
@@ -1287,11 +1438,13 @@ function frame(now: number) {
   }
 
   watchShorts(dt);
-  watchChains(dt);
+  if (!study) {
+    watchChains(dt);
+    watchStickers(dt);
+  }
   keepPlay();
-  watchStickers(dt);
   watchBelts();
-  if (!map) fx.night = progress.night;
+  if (!map) fx.night = Part.night;
   fx.shine(world.parts.flatMap((p) => p.glowLight() ?? []));
   fx.resize(stage.renderer.domElement.height, stage.camera.fov);
   fx.update(dt);

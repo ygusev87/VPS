@@ -99,16 +99,17 @@ export function restore(world: World, inv: Pick<Invention, 'parts' | 'wires'>) {
     if (s.song !== undefined && 'song' in p) e.song = s.song;
     return p;
   });
+  for (const w of inv.wires) restoreWire(world, w, made, pins);
+}
+
+export function restoreWire(world: World, w: SavedWire, made: Part[], pins: Part[] = []) {
   const part = (i: number) => (i >= 0 ? made[i] : pins[-1 - i]);
-  for (const w of inv.wires) {
-    const a = part(w.a[0])?.terminal(w.a[1]);
-    const b = part(w.b[0])?.terminal(w.b[1]);
-    if (!a || !b) continue;
-    const wire = new Wire(a);
-    if (w.route) wire.route = w.route.map(([x, z]) => new THREE.Vector3(x, 0, z));
-    world.stage.world.add(wire.group);
-    world.attachWire(wire, b);
-  }
+  const a = part(w.a[0])?.terminal(w.a[1]);
+  const b = part(w.b[0])?.terminal(w.b[1]);
+  if (!a || !b) return;
+  const wire = new Wire(a);
+  if (w.route) wire.route = w.route.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  if (world.attachWire(wire, b, true)) world.stage.world.add(wire.group);
 }
 
 /**
