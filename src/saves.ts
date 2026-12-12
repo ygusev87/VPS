@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import type { LightColor, Part, PartKind } from './parts/base';
 import type { World } from './world';
+import { ButtonPanel } from './parts/extra';
+import { Reverser, WireBox } from './parts/workshop';
+import { puzzleForSave, type TileGrid } from './parts/tiles';
 import { Wire } from './wires';
 
 interface SavedPart {
@@ -14,6 +17,9 @@ interface SavedPart {
   aim?: number;
   side?: 0 | 1;
   song?: number;
+  grid?: TileGrid;
+  buttons?: boolean[];
+  pos?: -1 | 0 | 1;
 }
 
 interface SavedWire {
@@ -26,33 +32,14 @@ export interface Invention {
   id: string;
   at: number;
   pic: string;
+  /** Missing on old entries, which are always protected as personal work. */
+  machine?: string;
+  favorite?: boolean;
   parts: SavedPart[];
   wires: SavedWire[];
 }
 
-const KEY = 'electro-table:inventions';
-/** Pictures are small JPEGs; a dozen tables fit easily in local storage. */
-const MAX = 12;
-
 const r2 = (n: number) => Math.round(n * 100) / 100;
-
-export function loadInventions(): Invention[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Invention[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function store(list: Invention[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * The table as data. Pinned map parts are not saved themselves, but with
@@ -75,7 +62,10 @@ export function capture(world: World, pic: string, withMap = false): Invention |
       const e = extra(p);
       const s: SavedPart = { kind: p.kind, x: r2(p.root.position.x), z: r2(p.root.position.z) };
       if (p.color !== 'warm') s.color = p.color;
-      if (p.closed) s.closed = true;
+      if (p.closed && p.kind !== 'button') s.closed = true;
+      if (p instanceof WireBox) s.grid = p.grid;
+      if (p instanceof Reverser) s.pos = p.pos;
+      if (p instanceof ButtonPanel) s.buttons = [...p.on];
       if (typeof e.aim === 'number' && e.aim) s.aim = e.aim;
       if (e.side) s.side = e.side;
       if (typeof e.song === 'number' && e.song) s.song = e.song;
@@ -91,23 +81,18 @@ export function capture(world: World, pic: string, withMap = false): Invention |
   };
 }
 
-/** Save at the front of the list; the oldest falls off past the limit. */
-export function saveInvention(inv: Invention): boolean {
-  const list = [inv, ...loadInventions()].slice(0, MAX);
-  // Storage full: drop old ones until it fits.
-  while (list.length && !store(list)) list.pop();
-  return list.length > 0;
-}
-
-export function deleteInvention(id: string) {
-  store(loadInventions().filter((i) => i.id !== id));
-}
-
 /** Lay a saved table out on the world (cleared, or holding just a map's pinned parts). */
 export function restore(world: World, inv: Pick<Invention, 'parts' | 'wires'>) {
   const pins = world.parts.filter((p) => p.pinned);
   const made = inv.parts.map((s) => {
-    const p = world.addPart(s.kind, s.x, s.z, { color: s.color, closed: s.closed, appear: true });
+    const grid = s.kind === 'wireBox' || s.kind === 'bigWireBox' || s.kind === 'pipeBox'
+      ? puzzleForSave(s.kind === 'wireBox' ? 2 : 3, s.grid, s.closed) : undefined;
+    const p = world.addPart(s.kind, s.x, s.z, { color: s.color, closed: s.kind === 'button' ? false : s.closed, grid, appear: true });
+    if (p instanceof ButtonPanel && s.buttons) p.on.forEach((_, i) => (p.on[i] = !!s.buttons?.[i]));
+    if (p instanceof Reverser) {
+      p.pos = s.pos === 1 || s.pos === -1 ? s.pos : 0;
+      p.closed = p.pos !== 0;
+    }
     const e = p as unknown as { aim?: number; side?: 0 | 1; song?: number };
     if (s.aim !== undefined && 'aim' in p) e.aim = s.aim;
     if (s.side !== undefined && 'side' in p) e.side = s.side;
@@ -134,8 +119,9 @@ export function keepPlace<T>(key: 'table' | 'farm' | 'city' | 'factory', data: T
   try {
     if (data === null) localStorage.removeItem(`electro-table:${key}`);
     else localStorage.setItem(`electro-table:${key}`, JSON.stringify(data));
+    return true;
   } catch {
-    // Storage full or blocked: play goes on, only unsaved.
+    return false;
   }
 }
 

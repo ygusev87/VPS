@@ -139,7 +139,7 @@ export class Wire {
           float f = fract((along - uPhase) / ${PULSE.toFixed(2)});
           float comet = smoothstep(0.62, 0.97, f) * (1.0 - smoothstep(0.97, 1.0, f)) + 0.25 * pow(f, 2.0);
           float core = pow(max(dot(normal, vec3(0.0, 0.0, 1.0)), 0.0), 1.4);
-          vec3 glow = uFlowColor * uAmp * lit * (0.15 + 3.4 * comet) * (0.3 + 0.7 * core);
+          vec3 glow = uFlowColor * uAmp * lit * (0.035 + 2.8 * comet) * (0.08 + 0.92 * core * core);
           float edge = exp(-abs(along - uFront) * 7.0) * step(uFront, uLen + 0.3);
           glow += uFlowColor * uAmp * edge * 6.0 * core;
           // Far too much current: the wire heats up red-orange and shimmers.

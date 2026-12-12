@@ -404,7 +404,7 @@ export class Bulb extends Part {
     this.color = c;
     const l = LIGHT[c];
     this.glassMat.color.set('#e8eff6').lerp(new THREE.Color(l.hex), c === 'warm' ? 0 : 0.45);
-    this.glassMat.emissive.set(c === 'warm' ? '#ffd27a' : l.hex);
+    this.glassMat.emissive.set(c === 'warm' ? '#ffbc50' : l.hex);
     this.filamentMat.emissive.set(l.hex);
     this.glow.material.map = glowFor(l.glow);
     (this.pool.material as THREE.MeshBasicMaterial).map = glowFor(l.pool);
@@ -430,7 +430,7 @@ export class Bulb extends Part {
     if (this.color === 'warm') this.filamentMat.emissive.copy(FIL_COLD).lerp(FIL_HOT, Math.min(1, b));
     this.filamentMat.emissiveIntensity = (0.5 + b * 9) * b * flicker;
     this.glassMat.emissiveIntensity = b * (Part.night ? 1.1 : 2.6);
-    this.glassMat.opacity = 0.46 + b * 0.25;
+    this.glassMat.opacity = 0.46 + b * 0.32;
     // The bloom makes the halo now; the painted glow only softens it.
     this.glow.material.opacity = Math.min(Part.night ? 0.6 : 0.9, b * (Part.night ? 0.55 : 0.85));
     this.glow.scale.setScalar(1.6 + b * 0.9);

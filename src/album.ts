@@ -51,6 +51,7 @@ const SPECIAL: Sticker[] = [
   // The ready-made machines.
   { id: 'machine:m-nightlight', say: 'machineWorks', emoji: '🎡' },
   { id: 'machine:m-shooting', say: 'machineWorks', emoji: '🎯' },
+  { id: 'machine:m-party', say: 'machineWorks', emoji: '🎈' },
   { id: 'machine:m-windsign', say: 'machineWorks', emoji: '🌬️' },
   { id: 'machine:m-press', say: 'machineWorks', emoji: '⚙️' },
   { id: 'machine:m-paint', say: 'machineWorks', emoji: '🖌️' },

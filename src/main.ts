@@ -19,17 +19,19 @@ import type { BandVoice } from './audio';
 import { Bells, Maracas, Piano, Tuba } from './parts/band';
 import { Drum, MusicBox } from './parts/extra';
 import { WaterMill } from './parts/mech';
-import { fitGear, fitPipe, runPipes, turnGears } from './parts/factory';
+import { fitGear, fitPipe, Gear, Pipe, Press, runPipes, turnGears } from './parts/factory';
 import { blowWind, Pinwheel } from './parts/wind';
 import { Belt, interact, Laser, Launcher, Magnet, Mirror, tracePath } from './parts/chain';
 import { Album, type Sticker } from './album';
 import { Shelf } from './shelf';
-import { capture, deleteInvention, keepPlace, loadInventions, placeKept, restore, saveInvention, snapshot, type Invention } from './saves';
+import { deleteInvention, loadInventions, saveInvention } from './inventions';
+import { capture, keepPlace, placeKept, restore, snapshot, type Invention } from './saves';
 import { FireTruck, Helicopter, RaceTrack, TrafficLight } from './parts/fun';
 import { Dynamo } from './parts/more';
 import { loadModels, releaseUnused } from './parts/assets';
 import { ALL_ITEMS, createPart, GROUPS, itemKey, itemOf, MODEL_NAMES } from './parts/catalog';
 import { PerfMeter } from './perf';
+import { releaseScene } from './scene-resources';
 import { Stage } from './stage';
 import { loadProgress, saveProgress } from './storage';
 import { renderThumbs } from './thumbs';
@@ -92,6 +94,9 @@ window.addEventListener('resize', () => {
   lastWide = wide;
 });
 
+// Navigation invalidates pending loads immediately. Only a committed scene owns feedback.
+let navigation = 0;
+let sceneId = 0;
 let level: Level = LEVELS[0];
 /** The map open now (null on the workbench), and which one it is. */
 let map: StoryMap | null = null;
@@ -168,7 +173,8 @@ const hud = new Hud(stage, {
     sfx.unlock();
     sfx.pop();
     if (mapName) void startMap(mapName, true);
-    else startLevel(level);
+    else if (level === FREE_PLAY) replaceTable(null);
+    else startLevel(level, false, true, null);
   },
   onSound: (on) => {
     sfx.unlock();
@@ -245,6 +251,7 @@ const hud = new Hud(stage, {
   },
 });
 const album = new Album();
+for (const m of MACHINES) if (progress.done.has(m.id)) album.earn(`machine:${m.id}`);
 const shelf = new Shelf(album, {
   onSticker: (st, got) => {
     sfx.unlock();
@@ -276,10 +283,7 @@ const shelf = new Shelf(album, {
   onLoad: (inv) => {
     sfx.unlock();
     sfx.pop();
-    startLevel(FREE_PLAY, false, false);
-    world.clear();
-    restore(world, inv);
-    frameParts();
+    replaceTable(inv);
     voice.say('loaded', 0);
   },
   onDelete: (inv, sure) => {
@@ -320,18 +324,24 @@ function tablePicture(): string {
 }
 
 /** Give a sticker (once): it flies from the spot into the album. */
-function earnSticker(id: string, at: THREE.Vector3) {
+function earnSticker(id: string, at: THREE.Vector3, delay = 0) {
   const st: Sticker | null = album.earn(id);
   if (!st) return;
-  const p = stage.project(at);
-  shelf.fly(st, p);
-  setTimeout(() => sfx.star(), 250);
-  if (!voice.busy) voice.say('newSticker', 0);
+  const owner = sceneId;
+  setTimeout(() => {
+    if (owner !== sceneId) return shelf.updateCount();
+    shelf.fly(st, stage.project(at));
+    setTimeout(() => owner === sceneId && sfx.star(), 250);
+    if (!voice.busy) voice.say('newSticker', 0);
+  }, delay);
 }
 
 /** Is this part doing its job right now (for its sticker)? */
 function working(p: Part): boolean {
   if (isActive(p) || p.triggered) return true;
+  if (p instanceof Gear) return p.spinning;
+  if (p instanceof Press) return p.stamps > 0;
+  if (p instanceof Pipe) return p.flowing;
   if (p instanceof Mirror) return world.parts.some((l) => l instanceof Laser && isActive(l) && tracePath(world.parts, l).via.includes(p.id));
   if (p instanceof Pinwheel) return p.wind > 0.3;
   if (p.kind === 'tester') return Math.abs(p.state.voltage) > 0.5;
@@ -346,7 +356,7 @@ function watchStickers(dt: number) {
   for (const p of world.parts) {
     if (p.pinned) continue;
     const key = itemKey(itemOf(p));
-    if (!album.has(key) && working(p)) earnSticker(key, p.root.localToWorld(new THREE.Vector3(0, 1, 0)));
+    if (!album.has(key) && working(p)) earnSticker(key, p.root.localToWorld(new THREE.Vector3(0, 1, 0)), 950);
   }
 }
 
@@ -412,7 +422,7 @@ function frameParts(instant = false) {
   // Leave room for parts that will come from the panel.
   if (level.tray.length && level !== FREE_PLAY) pts.push(new THREE.Vector3(4, 0, -2), new THREE.Vector3(4, 0, 2));
   if (!pts.length) pts.push(new THREE.Vector3(-5, 0, -3), new THREE.Vector3(5, 0, 3));
-  stage.frame(pts, instant);
+  stage.frame(pts, instant, starterPair() ? 62 : undefined);
 }
 
 function preplaced(kind: PartKind) {
@@ -477,6 +487,7 @@ function mapDone(name: MapName) {
 
 async function startMap(name: MapName, fresh = false) {
   hud.hideMapDone();
+  const request = ++navigation;
   const def = MAPS[name];
   // The city's lawns borrow the farm's painted flowers and shrubs; the factory's yard the farm's grass and trees and the city's paving and road.
   await Promise.all([
@@ -487,7 +498,8 @@ async function startMap(name: MapName, fresh = false) {
     name === 'factory' ? loadKit('farm', ['grass-main', 'tree-oak-card', 'tree-pine-card', 'bush-card', 'blob-shadow']) : null,
     name === 'factory' ? loadKit('city', ['paving-main', 'road-strip', 'kerb-strip']) : null,
   ]);
-  leaveMap();
+  if (request !== navigation) return;
+  changeScene();
   forgetKits(name === 'city' ? ['city', 'farm'] : name === 'factory' ? ['factory', 'farm', 'city'] : [name]);
   // A view asked for by the map just left is not this one's.
   mapFocus = null;
@@ -495,7 +507,6 @@ async function startMap(name: MapName, fresh = false) {
   won = false;
   goalHeld = 0;
   hintShownOnce = false;
-  world.clear();
   hud.showNext(false);
   level.tray = def.tray();
   hud.setLevel(level, progress.done);
@@ -515,8 +526,8 @@ async function startMap(name: MapName, fresh = false) {
       // Then the way on: the next map (or the workbench), or this one again.
       setTimeout(() => map === m && mapDone(name), 3500);
     },
-    helped: (who, at) => setTimeout(() => earnSticker(`${name}:${who}`, at), 1500),
-    look: (at) => setTimeout(() => glance(at), 1200),
+    helped: (who, at) => earnSticker(`${name}:${who}`, at.clone(), 1500),
+    look: (at) => setTimeout(() => map === m && glance(at), 1200),
     // The reward close up for three seconds, then back to where the child was (unless the view has moved on).
     result: (pts) => {
       const back = stage.viewGoal();
@@ -552,20 +563,20 @@ async function startMap(name: MapName, fresh = false) {
     },
   }));
   mapName = name;
-  m.start();
+  const kept = fresh ? null : readDraft<MapKept>(name);
+  const compatible = kept?.state?.layout === m.layout && kept.state.phase !== 'done' && Array.isArray(kept.state.done);
+  m.start(compatible ? kept.state : undefined);
   // This map's asks and thanks decoded ahead, so a character answers a tap at once.
   voice.prepare([level.intro, def.move, ...m.phrases()]);
   // The workbench's parts are not on the map: give their textures' video memory back for now.
   setTimeout(() => map === m && releaseUnused(stage.scene), 1500);
   mapScore = '';
   // Carry on where the map was left, unless the story was over (then it starts again).
-  const kept = fresh ? null : placeKept<MapKept>(name);
-  // A save from before the map grew has fewer needs: the new ones start undone.
-  const carryOn = !!kept && kept.state.layout === m.layout && kept.state.phase !== 'done' && kept.state.done.length <= m.progress().done.length;
+  const carryOn = compatible && kept.state.done.length <= m.progress().done.length;
   if (kept && carryOn) {
     if (kept.table) restore(world, kept.table);
     m.resume(kept.state);
-  } else keepPlace(name, null);
+  }
   progress.place = name;
   saveProgress(progress);
   // Once per visit: tell them the map moves under the finger.
@@ -576,6 +587,7 @@ async function startMap(name: MapName, fresh = false) {
   lastTouch = levelStart;
   setHint(null);
   // Back again: who is waiting for help says so; a new visit hears the welcome.
+  keepPlay(true);
   if (carryOn) m.replay();
   else voice.say(level.intro, 0);
 }
@@ -601,6 +613,11 @@ function tableKept(withMap = false): TableKept | null {
  */
 let keptAt = 0;
 let keptJson = '';
+// Also keep the current visit in memory when storage is blocked or at quota.
+const drafts = new Map<MapName | 'table', TableKept | MapKept | null>();
+function readDraft<T>(key: MapName | 'table'): T | null {
+  return drafts.has(key) ? drafts.get(key) as T | null : placeKept<T>(key);
+}
 function keepPlay(force = false) {
   const now = performance.now();
   if (!force && now - keptAt < 2000) return;
@@ -609,17 +626,37 @@ function keepPlay(force = false) {
   if (!kept) return;
   const json = kept.key + JSON.stringify(kept.data);
   if (json === keptJson) return;
-  keptJson = json;
-  keepPlace(kept.key, kept.data);
+  drafts.set(kept.key, kept.data);
+  if (keepPlace(kept.key, kept.data)) keptJson = json;
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') keepPlay(true);
 });
 window.addEventListener('pagehide', () => keepPlay(true));
 
-function startLevel(l: Level, instant = false, speak = true) {
-  hud.hideMapDone();
+function replaceTable(next: TableKept | null) {
+  const before = level === FREE_PLAY && !map ? tableKept() : readDraft<TableKept>('table');
+  startLevel(FREE_PLAY, false, !next, next);
+  if (before) hud.offerUndo(() => startLevel(FREE_PLAY, false, false, before));
+}
+
+function changeScene() {
+  hud.offerUndo();
+  keepPlay(true);
+  sceneId++;
+  keptJson = '';
+  voice.stop();
+  const removed = stage.world.children.filter(o => o !== posts.root);
   leaveMap();
+  world.clear();
+  releaseScene(removed, stage.scene);
+}
+
+function startLevel(l: Level, instant = false, speak = true, replacement?: TableKept | null) {
+  navigation++;
+  hud.hideMapDone();
+  changeScene();
+  const draft = l === FREE_PLAY ? (replacement === undefined ? readDraft<TableKept>('table') : replacement) : null;
   // The lab table uses no map's painted kit.
   forgetKits([]);
   if (progress.place !== 'lab') {
@@ -630,10 +667,10 @@ function startLevel(l: Level, instant = false, speak = true) {
   won = false;
   goalHeld = 0;
   hintShownOnce = false;
-  world.clear();
   hud.showNext(false);
   hud.setLevel(l, progress.done);
-  l.parts.forEach((p, i) => {
+  if (draft?.parts.length) restore(world, draft);
+  else l.parts.forEach((p, i) => {
     // Layouts are drawn for landscape; on a tall screen lay them top-to-bottom.
     const [x, z] = stage.portrait && !l.fixed ? [p.fz * 5.5, p.fx * 6.5] : [p.fx * 6.5, p.fz * 4.4];
     const part = world.addPart(p.kind, x, z, { locked: l !== FREE_PLAY && !l.sandbox, closed: p.closed, appear: false });
@@ -646,10 +683,17 @@ function startLevel(l: Level, instant = false, speak = true) {
   levelStart = performance.now();
   lastTouch = levelStart;
   setHint(null);
+  if (level === FREE_PLAY) keepPlay(true);
   if (speak) voice.say(l.intro, 0);
 }
 
+function starterPair() {
+  return level === FREE_PLAY && !map && !progress.done.has('bulb') && world.parts.length === 2
+    && world.parts.some(p => p.kind === 'battery') && world.parts.some(p => p.kind === 'bulb');
+}
+
 function win() {
+  const owner = sceneId;
   won = true;
   progress.done.add(level.id);
   saveProgress(progress);
@@ -658,23 +702,27 @@ function win() {
     const pic = tablePicture();
     keepMachinePicture(level.id, pic);
     const inv = capture(world, pic);
-    if (inv) saveInvention(inv);
+    if (inv) saveInvention({ ...inv, machine: level.id });
     const mid = world.parts.reduce((s, p) => s.add(p.root.position), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, world.parts.length));
-    setTimeout(() => earnSticker(`machine:${level.id}`, mid.setY(1.5)), 1500);
+    earnSticker(`machine:${level.id}`, mid.setY(1.5), 1500);
   }
   setHint(null);
   sfx.win();
   voice.say(level.winPhrase, 0);
-  hud.celebrate();
-  world.parts.forEach((p, i) => p.hop(0.15 * i));
   setTimeout(() => {
+    if (owner !== sceneId) return;
+    hud.celebrate();
+    world.parts.forEach((p, i) => p.hop(0.15 * i));
+  }, 500);
+  setTimeout(() => {
+    if (owner !== sceneId) return;
     hud.setLevel(level, progress.done);
     refreshTray();
   }, 1300);
   setTimeout(() => {
-    if (won && level !== FREE_PLAY) {
+    if (owner === sceneId && won && level !== FREE_PLAY) {
       hud.showNext(true);
-      setTimeout(() => won && voice.say('next', 20000), 1800);
+      setTimeout(() => owner === sceneId && won && voice.say('next', 20000), 1800);
     }
   }, 1700);
 }
@@ -798,8 +846,11 @@ function updateHint(dt: number) {
   if (problem) return setHint(problem);
   if (won) return setHint(null);
   const idle = performance.now() - lastTouch;
-  const wait = QUICK_HINTS ? 300 : free ? (hintShownOnce ? 9000 : 4000) : hintShownOnce ? 6000 : 1600;
-  const raw = map ? map.hint(trayLeft) : free ? sandboxHint(world) : levelHint(world, level, trayLeft);
+  const starter = starterPair();
+  const wait = QUICK_HINTS ? 300 : starter ? (world.wires.length ? 3000 : 4000)
+    : free ? (hintShownOnce ? 9000 : 4000) : hintShownOnce ? 6000 : 1600;
+  const raw = map ? map.hint(trayLeft) : starter && !world.wires.length ? levelHint(world, LEVELS[0], trayLeft)
+    : free ? sandboxHint(world) : levelHint(world, level, trayLeft);
   // Never ask for a wire the posts can't take (shaped sockets join only their own shape).
   const h = raw?.type === 'connect' && !fits(raw.from, raw.to) ? null : raw;
   if (!h) return setHint(null);
@@ -1130,6 +1181,14 @@ function frame(now: number) {
   // The factory hall's background sound (none elsewhere).
   sfx.setHall(map instanceof FactoryMap ? map.hallSound : 0);
 
+  if (level === FREE_PLAY && !map && !progress.done.has('bulb')) {
+    goalHeld = LEVELS[0].goal(world) ? goalHeld + realDt : 0;
+    if (goalHeld > 0.5) {
+      progress.done.add('bulb');
+      saveProgress(progress);
+      hud.setLevel(level, progress.done);
+    }
+  }
   if (!won && level !== FREE_PLAY) {
     // Real time, not the frame-capped dt: on a busy device a lit LED still counts after half a second.
     goalHeld = level.goal(world) ? goalHeld + realDt : 0;
@@ -1238,16 +1297,7 @@ function frame(now: number) {
 // Free play is the main mode; missions wait in the drop-down. Play carries on
 // where it was left: on a map, or with the table as the child left it.
 if (progress.place === 'farm' || progress.place === 'city' || progress.place === 'factory') await startMap(progress.place);
-else {
-  startLevel(FREE_PLAY, true);
-  const table = placeKept<TableKept>('table');
-  if (table?.parts.length) {
-    world.clear();
-    restore(world, table);
-    refreshTray();
-    frameParts(true);
-  }
-}
+else startLevel(FREE_PLAY, true, false);
 voice.stop();
 requestAnimationFrame((t) => {
   last = t;

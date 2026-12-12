@@ -1573,7 +1573,7 @@ body.on-map .mach-btn {
   backdrop-filter: blur(3px);
   padding: 16px;
 }
-.maps[hidden] {
+.undo-table[hidden], .maps[hidden] {
   display: none;
 }
 .maps-card {
@@ -1788,4 +1788,73 @@ body.on-map .traces {
   font-size: 44px;
   line-height: 1;
   color: var(--teal-deep);
+}
+
+/* Keep the parts dock clear of view controls, including after rotation. */
+.viewbar .view-extra { display: contents; }
+.viewbar .more-tools { display: none; }
+@media (orientation: landscape) and (max-width: 1000px), (orientation: portrait) and (max-width: 400px) {
+  .viewbar { right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px); }
+  .viewbar button, .viewbar .map-btn.map-btn { width: 42px; height: 42px; }
+  .viewbar .map-btn.map-btn { padding: 0; justify-content: center; }
+  .viewbar .map-btn span, .viewbar > .sep { display: none; }
+  .viewbar .more-tools { display: grid; font-size: 21px; line-height: 1; font-weight: 700; }
+  .viewbar .view-extra {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    gap: 2px;
+    align-items: center;
+    padding: 5px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-deep);
+    background: var(--card-soft);
+  }
+  .viewbar .more-tools[aria-expanded=true] { background: #d7ebe4; color: var(--teal); }
+  .viewbar .more-tools[aria-expanded=true] + .view-extra { display: flex; }
+}
+@media (orientation: landscape) and (max-width: 1000px) {
+  :root { --side-w: 0px; }
+  .sidebar { left: calc(var(--safe-l) + 8px); padding: 5px 6px; }
+  .side-parts { margin-top: 0; gap: 4px; }
+}
+@media (orientation: landscape) and (max-width: 658px) {
+  .side-parts { display: grid; grid-template-columns: repeat(5, auto); }
+  .group-name { display: none; }
+}
+@media (orientation: portrait) and (max-height: 930px) {
+  .sidebar { justify-content: center; }
+  .side-parts { margin-top: 0; gap: 6px; }
+  .sidebar .part-btn { width: 48px; height: 48px; }
+  .sidebar .part-btn img { width: 42px; height: 42px; }
+}
+@media (orientation: portrait) and (max-height: 780px) {
+  .group-name { display: none; }
+  .sidebar .part-btn { width: 44px; height: 44px; }
+}
+@media (max-height: 560px), (max-width: 360px) {
+  .flyout-items { gap: 5px; }
+  .flyout .variant { width: 44px; height: 44px; }
+  .flyout .variant img { width: 40px; height: 40px; }
+}
+.restart-sheet .maps-card { width: min(100%, 350px); text-align: center; }
+.restart-sheet p { margin: 0 0 18px; }
+.restart-sheet button, .undo-table {
+  padding: 10px 14px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+  color: white;
+  background: var(--teal);
+}
+.restart-sheet .confirm-reset { background: var(--navy); margin-left: 6px; }
+.undo-table {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 104px);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  z-index: 2;
 }

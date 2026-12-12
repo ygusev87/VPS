@@ -154,3 +154,19 @@ export function makePuzzle(w: number, h: number, rnd: () => number = Math.random
   }
   return turn(g, path[0]);
 }
+
+/** A saved board determines even the locations of the posts, so restore before building meshes. */
+export function puzzleForSave(size: number, saved?: TileGrid, completed = false): TileGrid {
+  const port = (cell: number, col: number) => Number.isInteger(cell) && cell >= 0 && cell < size * size && cell % size === col;
+  if (saved && saved.w === size && saved.h === size &&
+      saved.in?.side === 3 && port(saved.in.cell, 0) && saved.out?.side === 1 && port(saved.out.cell, size - 1) &&
+      Array.isArray(saved.tiles) && saved.tiles.length === size * size &&
+      saved.tiles.every(t => t && Object.hasOwn(OPEN, t.shape) && Number.isInteger(t.turns) && t.turns >= 0 && t.turns <= 3) &&
+      solve(saved)) return saved;
+
+  // Before boards were saved we only knew if the worker had already been helped.
+  const fresh = makePuzzle(size, size);
+  if (!completed) return fresh;
+  const plan = solve(fresh)!;
+  return { ...fresh, tiles: fresh.tiles.map((tile, i) => ({ ...tile, turns: plan.turns[i] })) };
+}

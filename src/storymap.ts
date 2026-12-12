@@ -259,7 +259,7 @@ export abstract class StoryMap {
   ) {}
 
   /** Lay out the board, the places, the map's parts, the characters and their needs. */
-  protected abstract build(): void;
+  protected abstract build(saved?: MapProgress): void;
   /** The map's own life each frame (water rising, a fox sneaking up), before the characters move. */
   protected abstract tick(dt: number): void;
   /** After the characters have bobbed: things that move them about (ducklings swimming). */
@@ -334,14 +334,14 @@ export abstract class StoryMap {
   }
 
   /** Lay the map out on the table (the world must be empty). */
-  start() {
+  start(saved?: MapProgress) {
     this.life = new Life(this.scenery, { say: (id) => this.hooks.say(id), chime: () => this.hooks.chime(), blocked: (x, z) => this.underfoot(x, z) });
     this.stage.world.add(this.scenery);
     this.stage.showGrid(false);
     // The view may roam to the map's corners, and parts may stand anywhere on its board.
     this.stage.limit = Math.hypot(this.width / 2, this.depth / 2) + this.roam;
     MAP_BOARD.half = { x: this.width / 2, z: this.depth / 2 };
-    this.build();
+    this.build(saved);
     // Sprites faded right out (bubbles, hearts, spray, smoke) cost a draw each: they are hidden instead.
     this.scenery.traverse((o) => (o as THREE.Sprite).isSprite && this.sprites.push(o as THREE.Sprite));
     this.setPhase('day');
@@ -673,8 +673,8 @@ export abstract class StoryMap {
   }
 
   /** A part of the map: it cannot be moved or thrown away (a pole, the gate). */
-  protected pin(kind: PartKind, p: THREE.Vector3) {
-    const part = this.world.addPart(kind, p.x, p.z, { locked: true, appear: false });
+  protected pin(kind: PartKind, p: THREE.Vector3, grid?: import('./parts/tiles').TileGrid) {
+    const part = this.world.addPart(kind, p.x, p.z, { locked: true, appear: false, grid });
     part.pinned = true;
     return part;
   }

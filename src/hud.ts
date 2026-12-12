@@ -165,17 +165,28 @@ export class Hud {
       <div class="viewbar" role="toolbar" aria-label="Вид">
         <button data-v="map" class="map-btn" aria-label="Карты">${ICON.map}<span>Карта</span></button>
         <span class="sep"></span>
+        <button data-v="reset" class="compass" aria-label="Показать всё">${ICON.compass}</button>
+        <button class="more-tools" aria-label="Настройки" aria-expanded="false" aria-controls="view-extra">•••</button>
+        <div id="view-extra" class="view-extra">
         <button data-v="out" aria-label="Отдалить">${ICON.out}</button>
         <button data-v="in" aria-label="Приблизить">${ICON.in}</button>
-        <span class="sep"></span>
-        <button data-v="reset" class="compass" aria-label="Показать всё">${ICON.compass}</button>
         <span class="sep"></span>
         <button data-v="flow" class="toggle is-on" aria-label="Показывать ток" aria-pressed="true">${ICON.flow}</button>
         <button data-v="neat" class="toggle" aria-label="Ровные провода" aria-pressed="false">${ICON.neat}</button>
         <button data-v="sound" class="toggle is-on" aria-label="Звук" aria-pressed="true">${ICON.soundOn}</button>
         <button data-v="night" class="toggle" aria-label="Ночь" aria-pressed="false">${ICON.moon}</button>
         <button data-v="restart" aria-label="Начать заново">${ICON.restart}</button>
+        </div>
       </div>
+      <button class="undo-table" hidden>Вернуть стол</button>
+      <section class="maps restart-sheet" role="dialog" aria-modal="true" aria-label="Начать заново?" hidden>
+        <div class="maps-card">
+          <h2>Начать заново?</h2>
+          <p></p>
+          <button class="cancel-reset">Оставить</button>
+          <button class="confirm-reset">Заново</button>
+        </div>
+      </section>
       <div class="trash" aria-hidden="true">${ICON.trash}</div>
       <section class="maps map-sheet" aria-label="Карты" hidden>
         <div class="maps-card">
@@ -226,7 +237,27 @@ export class Hud {
     r.querySelector('[data-v="out"]')!.addEventListener('click', () => this.hooks.onZoom(1.25));
     r.querySelector('[data-v="in"]')!.addEventListener('click', () => this.hooks.onZoom(0.8));
     r.querySelector('[data-v="reset"]')!.addEventListener('click', () => this.hooks.onResetView());
-    r.querySelector('[data-v="restart"]')!.addEventListener('click', () => this.hooks.onRestart());
+    const more = r.querySelector<HTMLButtonElement>('.more-tools')!;
+    const closeTools = () => more.setAttribute('aria-expanded', 'false');
+    more.onclick = () => more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
+    const restart = r.querySelector<HTMLElement>('.restart-sheet')!;
+    r.querySelector('[data-v="restart"]')!.addEventListener('click', () => {
+      closeTools();
+      restart.querySelector('p')!.textContent = document.body.classList.contains('on-map')
+        ? 'Начнём карту с первого задания.' : this.level.id === 'free'
+          ? 'На столе останутся батарейка и лампа. Изобретения в папке сохранятся.' : 'Соберём эту схему сначала.';
+      restart.hidden = false;
+      restart.querySelector('button')!.focus();
+    });
+    restart.onclick = e => {
+      const target = e.target as HTMLElement;
+      if (target !== restart && !target.closest('button')) return;
+      restart.hidden = true;
+      if (target.closest('.confirm-reset')) this.hooks.onRestart();
+    };
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { restart.hidden = true; closeTools(); }
+    });
     const maps = r.querySelector<HTMLElement>('.map-sheet')!;
     r.querySelector('[data-v="map"]')!.addEventListener('click', () => {
       maps.hidden = false;
@@ -293,6 +324,7 @@ export class Hud {
     // Any touch outside the drawer and its variants closes it.
     document.addEventListener('pointerdown', (e) => {
       const t = e.target as Node;
+      if (!more.contains(t) && !r.querySelector('.view-extra')!.contains(t)) closeTools();
       if (this.openGroup && !this.flyout.contains(t) && !this.sidebar.contains(t)) this.toggleGroup(null);
     });
 
@@ -367,17 +399,18 @@ export class Hud {
     this.flyout.classList.toggle('is-open', !!open);
     if (!open) return;
     const items = this.offered(open);
-    this.flyout.innerHTML = `<p class="flyout-title">${open.name}</p><div class="flyout-items" style="grid-template-columns: repeat(${Math.min(4, items.length)}, auto)">${items
+    const columns = this.docked && innerHeight <= 560 ? Math.min(8, Math.floor((innerWidth - 48) / 50)) : 4;
+    this.flyout.innerHTML = `<p class="flyout-title">${open.name}</p><div class="flyout-items" style="grid-template-columns: repeat(${Math.min(columns, items.length)}, auto)">${items
       .map(
         (it, i) => `<button class="part-btn variant" data-i="${i}" aria-label="${it.name}" title="${it.name}">
           <img alt="" src="${thumb(itemKey(it), it.color !== undefined)}"/><span class="count"></span></button>`,
       )
       .join('')}</div>`;
     const anchor = this.sidebar.querySelector<HTMLElement>(`.group[data-group="${open.id}"] .part-btn`)!.getBoundingClientRect();
-    const h = this.flyout.getBoundingClientRect().height;
+    const h = this.flyout.offsetHeight;
     if (this.docked) {
       // Bottom dock: the variants open upwards, centred over their drawer.
-      const w = this.flyout.getBoundingClientRect().width;
+      const w = this.flyout.offsetWidth;
       this.flyout.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, anchor.left + anchor.width / 2 - w / 2))}px`;
       this.flyout.style.top = `${Math.max(8, this.sidebar.getBoundingClientRect().top - h - 10)}px`;
     } else {
@@ -495,6 +528,15 @@ export class Hud {
       right: 12,
     });
     if (this.openGroup) this.toggleGroup(null);
+  }
+
+  private undoTimer = 0;
+  offerUndo(undo?: () => void) {
+    const btn = this.root.querySelector<HTMLButtonElement>('.undo-table')!;
+    clearTimeout(this.undoTimer);
+    btn.hidden = !undo;
+    btn.onclick = undo ?? null;
+    if (undo) this.undoTimer = window.setTimeout(() => this.offerUndo(), 10000);
   }
 
   relayout() {

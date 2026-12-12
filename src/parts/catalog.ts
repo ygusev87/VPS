@@ -1,5 +1,6 @@
 // Everything the child can take from the parts panel, grouped like drawers
 // in a kit box. A variant is a part kind plus, for lights, a colour.
+import type { TileGrid } from './tiles';
 import { Tester } from './tester';
 import type { LightColor, Part, PartKind } from './base';
 import { ButtonPanel, Carousel, Drum, MusicBox, PushButton, Windmill, Xylophone } from './extra';
@@ -191,13 +192,13 @@ export function itemOf(p: { kind: PartKind; color: LightColor }): CatalogItem {
   return ALL_ITEMS.find((i) => i.kind === p.kind && (!i.color || i.color === p.color)) ?? ALL_ITEMS.find((i) => i.kind === p.kind)!;
 }
 
-export function createPart(kind: PartKind, color?: LightColor): Part {
-  const p = make(kind);
+export function createPart(kind: PartKind, color?: LightColor, grid?: TileGrid): Part {
+  const p = make(kind, grid);
   if (color) p.setColor(color);
   return p;
 }
 
-function make(kind: PartKind): Part {
+function make(kind: PartKind, grid?: TileGrid): Part {
   switch (kind) {
     case 'battery':
       return new Battery();
@@ -298,7 +299,7 @@ function make(kind: PartKind): Part {
     case 'packer':
       return new Packer();
     case 'wireBox':
-      return new WireBox();
+      return new WireBox(2, grid);
     case 'reverser':
       return new Reverser();
     case 'railCart':
@@ -314,9 +315,9 @@ function make(kind: PartKind): Part {
     case 'socketBoard':
       return new SocketBoard();
     case 'pipeBox':
-      return new WireBox(3, undefined, true);
+      return new WireBox(3, grid, true);
     case 'bigWireBox':
-      return new WireBox(3);
+      return new WireBox(3, grid);
     case 'grinder':
       return new Lathe(true);
     case 'gantry':

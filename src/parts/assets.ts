@@ -10,29 +10,39 @@ const cache = new Map<string, THREE.Object3D>();
 /** Animation clips of rigged models (the farm's walking fox). */
 const clipCache = new Map<string, THREE.AnimationClip[]>();
 
+const pending = new Map<string, Promise<void>>();
+
 export async function loadModels(names: string[]): Promise<void> {
   const loader = new GLTFLoader();
   // The decoder compiles WebAssembly; preview hosts may forbid that and don't need it.
   if (!import.meta.env.VITE_MODELS_AS_JS) loader.setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(
     names.map(async (name) => {
-      try {
-        const gltf = await parseWithImages(loader, import.meta.env.VITE_MODELS_AS_JS ? await moduleBytes(name) : await fileBytes(name));
-        gltf.scene.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          m.castShadow = true;
-          m.receiveShadow = true;
-          if ((m as THREE.SkinnedMesh).isSkinnedMesh) gltf.scene.userData.skinned = true;
-          const mat = m.material as THREE.MeshStandardMaterial;
-          // Generated PBR maps tend to read dull under our soft studio light.
-          mat.envMapIntensity = 1.2;
-        });
-        cache.set(name, gltf.scene);
-        if (gltf.animations.length) clipCache.set(name, gltf.animations);
-      } catch {
-        // Keep the code-built fallback.
-      }
+      if (cache.has(name)) return;
+      const loading = pending.get(name);
+      if (loading) return loading;
+      const load = async () => {
+        try {
+          const gltf = await parseWithImages(loader, import.meta.env.VITE_MODELS_AS_JS ? await moduleBytes(name) : await fileBytes(name));
+          gltf.scene.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            m.castShadow = true;
+            m.receiveShadow = true;
+            if ((m as THREE.SkinnedMesh).isSkinnedMesh) gltf.scene.userData.skinned = true;
+            const mat = m.material as THREE.MeshStandardMaterial;
+            // Generated PBR maps tend to read dull under our soft studio light.
+            mat.envMapIntensity = 1.2;
+          });
+          cache.set(name, gltf.scene);
+          if (gltf.animations.length) clipCache.set(name, gltf.animations);
+        } catch {
+          // Keep the code-built fallback. A later visit can try again.
+        }
+      };
+      const job = load().finally(() => pending.delete(name));
+      pending.set(name, job);
+      return job;
     }),
   );
 }

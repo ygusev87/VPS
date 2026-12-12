@@ -273,6 +273,13 @@ export function sandboxHint(world: World): Hint | null {
       ] as const) {
         // Followed through buttons and switches as if pressed: a lamp wired through a button is started too.
         const near = reach(world, on);
+        // All negative posts on a button panel share a rail. Check it before
+        // trying another output pair, or a reversed LED gets rewired in a loop.
+        if (src instanceof ButtonPanel && isPolar(p) && on.key === 'a' &&
+            src.outputs().some(([, negative]) => near.has(negative))) {
+          const wire = world.wiresAt(on).at(-1);
+          if (wire) return { type: 'tapWire', wire, at: p, problem: 'reversed', phrase: reversedPhrase(p), u: clearSpot(world, wire) };
+        }
         // Both legs on one side of a switch: pressing it would run current round the gadget, not through it.
         if (near.has(off)) {
           const legs = world.wires.filter((w) => near.has(w.a) && w.b && near.has(w.b));

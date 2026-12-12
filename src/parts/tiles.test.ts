@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flow, hintTile, makePuzzle, opens, solve, turn, type TileGrid } from './tiles';
+import { flow, hintTile, makePuzzle, opens, solve, turn, puzzleForSave, type TileGrid } from './tiles';
 
 /** A seeded random, so puzzles repeat. */
 function seeded(seed: number) {
@@ -47,4 +47,23 @@ describe('tile puzzle', () => {
       }
     }
   });
+});
+
+describe('saved puzzles', () => {
+  for (const size of [2, 3]) {
+    it(`restores the exact layout, ports and turns of a ${size}×${size} board`, () => {
+      const grid = makePuzzle(size, size, seeded(14));
+      const moved = turn(grid, hintTile(grid)!);
+      expect(puzzleForSave(size, JSON.parse(JSON.stringify(moved)))).toEqual(moved);
+      const solved = puzzleForSave(size, undefined, true);
+      expect(flow(solved).done).toBe(true);
+      expect(puzzleForSave(size, solved, true)).toEqual(solved);
+      expect(puzzleForSave(size, grid, true)).toEqual(grid);
+    });
+    it(`recovers legacy or corrupt ${size}×${size} saves without blocking play`, () => {
+      const g = makePuzzle(size, size, seeded(8));
+      expect(flow(puzzleForSave(size, { ...g, tiles: [] }, true)).done).toBe(true);
+      expect(flow(puzzleForSave(size, { ...g, in: { cell: -1, side: 3 } })).done).toBe(false);
+    });
+  }
 });

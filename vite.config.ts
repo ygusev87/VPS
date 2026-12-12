@@ -54,7 +54,10 @@ function buildLabel() {
 
 export default defineConfig({
   base: './',
-  define: { __BUILD__: JSON.stringify(buildLabel()) },
+  define: {
+    __BUILD__: JSON.stringify(buildLabel()),
+    __RECORDINGS__: JSON.stringify(readdirSync('public/voice').filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4))),
+  },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   plugins: [offline()],
 });

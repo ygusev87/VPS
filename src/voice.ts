@@ -463,7 +463,11 @@ export class Voice {
 
   constructor() {
     // Fetch every clip up front (a few MB of MP3) so they also work offline later.
-    for (const id of Object.keys(PHRASES) as PhraseId[]) this.raw.set(id, fetchClip(id));
+    // Several historical phrase IDs have no recording or now use the effects bank.
+    const recorded = new Set(__RECORDINGS__);
+    for (const id of Object.keys(PHRASES) as PhraseId[]) {
+      if (recorded.has(id)) this.raw.set(id, fetchClip(id));
+    }
     void fetchTakes().then((more) => {
       for (const [id, n] of Object.entries(more)) {
         if (!(id in PHRASES) || n < 2) continue;

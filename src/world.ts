@@ -1,6 +1,7 @@
 // What is on the table: parts, wires and the live circuit result.
 import { solveCircuit, type CircuitElement, type CircuitResult } from './circuit/solver';
 import { MAP_BOARD, type LightColor, type Part, type PartKind, type Terminal } from './parts/base';
+import type { TileGrid } from './parts/tiles';
 import { createPart } from './parts/catalog';
 import type { Stage } from './stage';
 import { Wire } from './wires';
@@ -117,13 +118,13 @@ export class World {
     for (const fn of this.listeners) fn(e);
   }
 
-  addPart(kind: PartKind, x: number, z: number, opts: { locked?: boolean; closed?: boolean; appear?: boolean; color?: LightColor } = {}): Part {
-    const part = createPart(kind, opts.color);
+  addPart(kind: PartKind, x: number, z: number, opts: { locked?: boolean; closed?: boolean; appear?: boolean; color?: LightColor; grid?: TileGrid } = {}): Part {
+    const part = createPart(kind, opts.color, opts.grid);
     part.trimShadows();
     // Its posts are drawn by the table's shared batch (src/terminals.ts).
     for (const t of part.terminals) t.batched();
     part.locked = !!opts.locked;
-    part.closed = !!opts.closed;
+    if (opts.closed !== undefined && !opts.grid) part.closed = opts.closed;
     part.root.position.set(x, 0, z);
     this.stage.world.add(part.root);
     this.parts.push(part);
@@ -177,6 +178,7 @@ export class World {
       p.dispose();
     }
     this.active.clear();
+    this.culprits.clear();
     this.wasShorted = false;
     this.result = null;
     this.dirty = true;

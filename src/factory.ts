@@ -18,6 +18,7 @@ import type { Substation } from './parts/city';
 import { Gear, PaintBooth, PaintTank } from './parts/factory';
 import { bakeGroup, mat, mesh } from './parts/kit';
 import { glowFor } from './parts/models';
+import { puzzleForSave, type TileGrid } from './parts/tiles';
 import type { Lift } from './parts/more';
 import { Gantry, Lathe, LATHE_SHAFT_AT, RailCart, Reverser, SafetyPress, ShaftMotor, SocketBoard, WireBox, WORKSHOP_MODELS } from './parts/workshop';
 import { StoryMap, blob, v, type Critter, type MapProgress, type NeedSpec, type Phase } from './storymap';
@@ -62,7 +63,9 @@ export const FACTORY_TRAY: { kind: PartKind; count: number }[] = [
 /** Bumped whenever the factory is laid out anew (a save on another layout starts it afresh). */
 export const FACTORY_LAYOUT = 6;
 
+
 export interface FactoryProgress extends MapProgress {
+  puzzles?: { day: TileGrid; evening: TileGrid; pipes: TileGrid };
   loaded: number;
   loaded2?: number;
 }
@@ -283,11 +286,11 @@ export class FactoryMap extends StoryMap {
   private lorry2!: Critter;
   private drivenOff2 = 0;
 
-  protected build() {
+  protected build(saved?: FactoryProgress) {
     this.buildBoard();
     this.buildYard();
     this.buildHall();
-    this.placeParts();
+    this.placeParts(saved);
     this.buildCritters();
     this.buildNeeds();
     this.layBuilding();
@@ -456,7 +459,10 @@ export class FactoryMap extends StoryMap {
   }
 
   protected saveExtra() {
-    return { loaded: this.loaded, loaded2: this.loaded2 };
+    return {
+      loaded: this.loaded, loaded2: this.loaded2,
+      puzzles: { day: this.box.grid, evening: this.eveBox.grid, pipes: this.pipes.grid },
+    };
   }
 
   protected restoreExtra(m: MapProgress) {
@@ -791,10 +797,10 @@ export class FactoryMap extends StoryMap {
   }
 
   /** The poles and every machine are part of the hall; the child brings the levers and the gears. */
-  private placeParts() {
+  private placeParts(saved?: FactoryProgress) {
     for (const p of [PANEL_POLE, CART_POLE, LATHE_POLE, PRESS_POLE, ROBOT_POLE, HOIST_POLE]) this.poles.set(p, this.pin('pole', p));
     this.panel = this.pin('substation', PANEL) as Substation;
-    this.box = this.pin('wireBox', BOX) as WireBox;
+    this.box = this.pin('wireBox', BOX, puzzleForSave(2, saved?.puzzles?.day, saved?.done[0])) as WireBox;
     this.cart = this.pin('railCart', CART) as RailCart;
     this.motor = this.pin('shaftMotor', MOTOR) as ShaftMotor;
     this.lathe = this.pin('lathe', LATHE) as Lathe;
@@ -812,14 +818,14 @@ export class FactoryMap extends StoryMap {
     for (const p of [this.box, this.press, this.board, this.robot, this.cart, this.hoist]) p.root.scale.setScalar(MACHINE_SCALE);
     // The evening shift's machines.
     for (const p of [EVE_BOX_POLE, CRANE_POLE, TANK_POLE, GRIND_POLE, WELD_POLE]) this.poles.set(p, this.pin('pole', p));
-    this.eveBox = this.pin('bigWireBox', EVE_BOX) as WireBox;
+    this.eveBox = this.pin('bigWireBox', EVE_BOX, puzzleForSave(3, saved?.puzzles?.evening, saved?.done[6])) as WireBox;
     this.evePanel = this.pin('substation', EVE_PANEL) as Substation;
     this.gantry = this.pin('gantry', GANTRY_AT) as Gantry;
     this.coil = coilMesh();
     this.coil.position.set(GANTRY_AT.x - 5.5, 0.95, EVE_Z);
     this.scenery.add(this.coil);
     this.tank = this.pin('tank', TANK) as PaintTank;
-    this.pipes = this.pin('pipeBox', PIPES) as WireBox;
+    this.pipes = this.pin('pipeBox', PIPES, puzzleForSave(3, saved?.puzzles?.pipes, saved?.done[8])) as WireBox;
     this.booth = this.pin('paintBooth', BOOTH) as PaintBooth;
     this.booth.ownFeed = true;
     this.gmotor = this.pin('shaftMotor', GMOTOR) as ShaftMotor;
