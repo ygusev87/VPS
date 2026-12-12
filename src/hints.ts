@@ -21,8 +21,8 @@ export type Hint =
   | { type: 'tap'; part: Part; phrase: PhraseId; local?: THREE.Vector3 }
   /** The battery is too weak for everything wired to it. */
   | { type: 'weak'; part: Part; phrase: PhraseId }
-  /** Take this wire off: it is the newest step that caused the problem. */
-  | { type: 'tapWire'; wire: Wire; at: Part | null; problem: Problem; phrase: PhraseId; u: number }
+  /** Tap this wire. A null problem is a suggestion during the repair game. */
+  | { type: 'tapWire'; wire: Wire; at: Part | null; problem: Problem | null; phrase: PhraseId; u: number }
   /** Bring a part here: a new one from the drawers, or `part`, one already on the table (put down off its ring). */
   | { type: 'drag'; kind: PartKind; to: THREE.Vector3; phrase: PhraseId; part?: Part };
 
@@ -44,7 +44,7 @@ export function hintKey(h: Hint | null): string {
 }
 
 export function isProblem(h: Hint | null): boolean {
-  return h?.type === 'tapWire';
+  return h?.type === 'tapWire' && h.problem !== null;
 }
 
 const LOADS: PartKind[] = ['bulb', 'led', 'fan', 'carousel', 'windmill', 'buzzer', 'musicbox', 'xylophone', 'drum', 'track', 'helicopter', 'firetruck', 'trafficLight', 'disco', 'lift', 'crane', 'floorFan', 'pcFan', 'piano', 'tuba', 'maracas', 'bells', 'marbleRun', 'waterMill', 'conveyor', 'launcher', 'laser', 'bell', 'belt', 'pump', 'heater', 'gate', 'substation', 'magnet', 'barrier', 'ferris', 'carWash', 'drawbridge', 'towerCrane', 'duskLamp', 'neon', 'ladder', 'gearMotor', 'tank', 'paintBooth', 'robotArm', 'packer', 'garland', 'kettle', 'railCart', 'safetyPress', 'shaftMotor', 'gantry'];
@@ -636,7 +636,7 @@ function strayWires(world: World, pairs: [Terminal, Terminal][]): Wire[] {
  * Where along a wire to point so the finger lands on it and not on a
  * neighbour: the stretch farthest (on screen) from every other wire.
  */
-function clearSpot(world: World, wire: Wire): number {
+export function clearSpot(world: World, wire: Wire): number {
   const others = world.wires.filter((w) => w !== wire && w.b).flatMap((w) => w.samples(20).map((p) => world.stage.project(p)));
   const bodies = partsOnScreen(world);
   let best = 0.5;

@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { solveCircuit, type CircuitElement } from './circuit/solver';
-import { lightTable, replayable, sameLinks, type Table } from './experiment';
+import { LightStudy, lightTable, replayable, sameLinks, type Table } from './experiment';
 
 for (const output of ['bell', 'ferris'] as const) {
   it(`powers the ${output} from the sensor loop independently of the lamp`, () => {
@@ -45,4 +45,40 @@ it('offers the replay only for the matching four-part circuit', () => {
   a.wires[0].a = [0, 'b'];
   expect(replayable(a)).toBe(false);
   expect(replayable(lightTable('bell'))).toBe(false);
+});
+
+it('waits for visible motion and a quiet moment before asking about stopping', () => {
+  const guide = new LightStudy('ferris');
+  expect(guide.phrase).toBe('studyPredict');
+  guide.used = true;
+  expect(guide.step(1, true, false, true)).toBeNull();
+  expect(guide.phrase).toBe('lightTip');
+  expect(guide.needsLight).toBe(true);
+  expect(guide.step(0.5, true, true, true)).toBeNull();
+  expect(guide.step(0.5, true, true, false)).toBeNull();
+  expect(guide.step(0.1, false, true, true)).toBeNull();
+  expect(guide.phrase).toBe('tapSwitch');
+  expect(guide.step(0.4, true, true, true)).toBeNull();
+  expect(guide.step(0.4, true, true, true)).toBe('studyStop');
+  expect(guide.step(1, false, false, true)).toBeNull();
+  expect(guide.step(1, true, true, true)).toBeNull();
+  expect(guide.phrase).toBe('studyStop');
+});
+
+it('never announces a moving wheel for a bell or a disconnected replay', () => {
+  const bell = new LightStudy('bell');
+  expect(bell.phrase).toBe('studyBell');
+  expect(bell.step(2, true, true, true)).toBeNull();
+  const replay = new LightStudy('replay');
+  expect(replay.step(3, false, false, true)).toBeNull();
+  expect(replay.step(3, true, false, true)).toBeNull();
+  expect(replay.step(1, true, true, true)).toBe('studyLight');
+  expect(replay.step(1, true, true, true)).toBeNull();
+});
+
+it('manual replay answers immediately without repeating the same question automatically', () => {
+  const guide = new LightStudy('ferris');
+  guide.step(0.1, true, true, true);
+  expect(guide.repeat()).toBe('studyStop');
+  expect(guide.step(1, true, true, true)).toBeNull();
 });

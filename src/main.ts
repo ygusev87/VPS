@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { Sfx } from './audio';
-import { freeSpot, hintKey, partsOnScreen, isProblem, levelHint, plannedWires, problemHint, sandboxHint, type Hint } from './hints';
+import { clearSpot, freeSpot, hintKey, partsOnScreen, isProblem, levelHint, plannedWires, problemHint, sandboxHint, type Hint } from './hints';
 import { Fx } from './fx';
 import { CITY_MODELS, CITY_TRAY, CityMap } from './city';
 import { FACTORY_MODELS, FACTORY_TRAY, FactoryMap } from './factory';
@@ -27,6 +27,7 @@ import { Shelf } from './shelf';
 import { deleteInvention, loadInventions, saveInvention, toggleFavorite } from './inventions';
 import { capture, keepPlace, placeKept, restore, restoreWire, snapshot, type Invention } from './saves';
 import { FireTruck, Helicopter, RaceTrack, TrafficLight } from './parts/fun';
+import { FerrisWheel } from './parts/city';
 import { Dynamo } from './parts/more';
 import { loadModels, releaseUnused } from './parts/assets';
 import { ALL_ITEMS, createPart, GROUPS, itemKey, itemOf, MODEL_NAMES } from './parts/catalog';
@@ -35,7 +36,7 @@ import { releaseScene } from './scene-resources';
 import { Stage } from './stage';
 import { loadProgress, saveProgress } from './storage';
 import { monitorOffline } from './offline';
-import { experiment, lightTable, repairHint, sameLinks, type Output, type Table } from './experiment';
+import { experiment, LightStudy, lightTable, originalLink, repairHint, sameLinks, sensorTarget, type Output, type Table } from './experiment';
 import { renderThumbs, thumb } from './thumbs';
 import { drawTraces } from './traces';
 import { Voice, type PhraseId } from './voice';
@@ -224,8 +225,7 @@ const hud = new Hud(stage, {
   onResetView: () => frameParts(),
   onReplay: () => {
     sfx.unlock();
-    if (study) voice.say(study.kind === 'repair' ? (study.phase === 'done' ? 'win' : 'connect')
-      : study.kind === 'replay' ? 'lightTip' : 'tapSwitch', 0);
+    if (study) voice.say(study.kind === 'repair' ? studyPhrase(study) : study.light.repeat(), 0);
     else if (map) map.replay();
     else voice.say(level.intro, 0);
   },
@@ -293,8 +293,8 @@ const shelf = new Shelf(album, {
     voice.say(empty ? 'inventionsEmpty' : 'inventions', 0);
   },
   onStudy: (kind, original) => {
-    if (kind === 'try') beginStudy({ kind, output: 'ferris', used: false });
-    else if (original) beginStudy(kind === 'repair' ? { kind, original, phase: 'choose' } : { kind, original, elapsed: 0, connected: false });
+    if (kind === 'try') beginStudy({ kind, output: 'ferris' });
+    else if (original) beginStudy({ kind, original });
   },
   onSave: () => {
     sfx.unlock();
@@ -429,6 +429,9 @@ const input = new Input(stage, world, {
     }
   },
   preferredWire: () => hintedWire(),
+  canStartWire: () => study?.kind !== 'repair' || study.phase === 'fix',
+  canRemoveWire: wire => study?.kind !== 'repair' || study.phase === 'choose' ||
+    (study.phase === 'fix' && !originalLink(world, study.original, wire)),
   grabTap: (x, y) => !!map?.grabTap(x, y),
   onTableTap: (x, y) => {
     map?.tapAt(x, y);
@@ -676,9 +679,17 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => keepPlay(true));
 
-type Study = { kind: 'try'; output: Output; used: boolean }
-  | { kind: 'replay'; original: Table; elapsed: number; connected: boolean }
+type StudyRequest = { kind: 'try'; output: Output }
+  | { kind: 'replay' | 'repair'; original: Table };
+type Study = { kind: 'try'; output: Output; light: LightStudy }
+  | { kind: 'replay'; original: Table; elapsed: number; connected: boolean; light: LightStudy }
   | { kind: 'repair'; original: Table; phase: 'choose' | 'fix' | 'done' };
+
+function studyPhrase(mode: Study): PhraseId {
+  if (mode.kind !== 'repair') return mode.light.phrase;
+  return mode.phase === 'done' ? 'win' : mode.phase === 'choose' ? 'repairChoose' : 'repairFix';
+}
+
 let study: Study | undefined;
 const controls = document.createElement('div');
 controls.className = 'study-controls';
@@ -694,7 +705,7 @@ function showStudy(mode: Study) {
   const run = mode.kind === 'try';
   const repair = mode.kind === 'repair';
   const tip = repair ? (mode.phase === 'choose' ? 'Сними один провод' : mode.phase === 'fix' ? 'Верни провод на место' : 'Схема восстановлена!')
-    : run ? (output === 'bell' ? 'Как позвонить светом?' : 'Что включит свет?') : 'Как свет включает колесо';
+    : mode.light.title;
   const label = repair ? 'Почини мою схему' : run ? 'Опыт со светом' : 'Повтор на копии';
   const mission = hudRoot().querySelector('.mission')!;
   mission.querySelector('h3')!.textContent = tip;
@@ -711,19 +722,21 @@ function showStudy(mode: Study) {
     if (!action || input.busy) return;
     if (action === 'back') startLevel(FREE_PLAY);
     else if (action === 'repeat') beginStudy(mode);
-    else if (action === 'ferris' || action === 'bell') beginStudy({ kind: 'try', output: action, used: false });
+    else if (action === 'ferris' || action === 'bell') beginStudy({ kind: 'try', output: action });
   };
 }
 
-function beginStudy(mode: Study) {
+function beginStudy(request: StudyRequest) {
   // Changing the output preserves the child's arrangement. Repeat deliberately starts over.
-  const layout = mode.kind === 'try' && study?.kind === 'try' && mode !== study ? tableKept() : null;
+  const layout = request.kind === 'try' && study?.kind === 'try' && request !== study ? tableKept() : null;
+  const mode: Study = request.kind === 'try' ? { ...request, light: new LightStudy(request.output) }
+    : request.kind === 'repair' ? { kind: 'repair', original: request.original, phase: 'choose' }
+    : { kind: 'replay', original: request.original, elapsed: 0, connected: false, light: new LightStudy('replay') };
   sfx.unlock();
   startLevel(experiment, true, false);
   study = mode;
   let copy: Table;
   if (mode.kind === 'try') {
-    mode.used = false;
     copy = lightTable(mode.output, stage.portrait);
     if (layout && layout.parts.length === copy.parts.length) {
       copy.parts.forEach((part, i) => {
@@ -732,8 +745,6 @@ function beginStudy(mode: Study) {
       });
     }
   } else if (mode.kind === 'replay') {
-    mode.elapsed = 0;
-    mode.connected = false;
     const lamp = mode.original.parts.findIndex(p => p.kind === 'bulb');
     const index = mode.original.wires.findIndex(w => w.a[0] === lamp || w.b[0] === lamp);
     copy = {
@@ -742,12 +753,11 @@ function beginStudy(mode: Study) {
     };
     input.enabled = false;
   } else {
-    mode.phase = 'choose';
     copy = mode.original;
   }
   restore(world, copy);
   for (const p of world.parts) p.locked = true;
-  input.allowWiring = mode.kind !== 'try';
+  input.allowWiring = mode.kind === 'repair';
   document.body.classList.add('in-study');
   showStudy(mode);
   if (mode.kind !== 'repair') {
@@ -756,7 +766,10 @@ function beginStudy(mode: Study) {
     hud.setNight(true);
   }
   frameParts(true);
-  voice.say(mode.kind === 'try' ? 'tapSwitch' : mode.kind === 'repair' ? 'loaded' : 'lightTip', 0);
+  voice.prepare(mode.kind === 'repair' ? ['repairChoose', 'repairFix', 'win']
+    : ['studyPredict', 'studyStop', 'studyBell', 'studyLight', 'lightTip']);
+  // Replay describes a real effect only after the wheel starts.
+  if (mode.kind !== 'replay') voice.say(studyPhrase(mode), 0);
 }
 
 function updateStudy(mode: Study, dt: number) {
@@ -768,7 +781,26 @@ function updateStudy(mode: Study, dt: number) {
       const link = mode.original.wires.find(w => w.a[0] === lamp || w.b[0] === lamp)!;
       restoreWire(world, link, world.parts);
     }
-  } else if (mode.kind === 'repair' && mode.phase === 'fix' && world.wires.length === mode.original.wires.length) {
+  }
+  if (mode.kind !== 'repair') {
+    const lamp = world.parts.find(p => p.kind === 'bulb')!;
+    const sensor = world.parts.find(p => p.kind === 'lightSensor')!;
+    const output = world.parts.find(p => p.kind === 'ferris' || p.kind === 'bell')!;
+    const moving = isActive(output) && (!(output instanceof FerrisWheel) || Math.abs(output.spin) > 0.12);
+    const lit = isActive(lamp) && (mode.kind === 'replay' || world.parts[1].closed);
+    const before = mode.light.title;
+    const line = mode.light.step(dt, lit, sensor.closed && moving, !voice.busy && !input.busy);
+    if (mode.light.title !== before) {
+      hudRoot().querySelector('.mission h3')!.textContent = mode.light.title;
+      if (mode.light.needsLight) voice.stop();
+    }
+    if (line) voice.say(line, 0);
+    else if (mode.kind === 'replay' && mode.light.needsLight && mode.elapsed >= 4 && !input.enabled) {
+      // A custom saved layout can put the lamp too far away. Let the child fix the copy.
+      input.enabled = true;
+      voice.say('lightTip', 0);
+    }
+  } else if (mode.phase === 'fix' && world.wires.length === mode.original.wires.length) {
     const now = tableKept();
     if (now && sameLinks(now, mode.original)) {
       mode.phase = 'done';
@@ -782,11 +814,25 @@ function updateStudy(mode: Study, dt: number) {
 }
 
 function studyHint(mode: Study): Hint | null {
-  if (mode.kind === 'try' && !mode.used) {
+  if (mode.kind !== 'repair' && mode.light.needsLight && input.enabled) {
+    const lamp = world.parts.find(p => p.kind === 'bulb')!;
+    const sensor = world.parts.find(p => p.kind === 'lightSensor')!;
+    const to = sensorTarget(world, lamp, sensor);
+    return { type: 'drag', kind: sensor.kind, part: sensor, to, phrase: 'lightTip' };
+  }
+  if (mode.kind === 'try' && !mode.light.used) {
     const part = world.parts.find(p => p.kind === 'switch');
     if (part) return { type: 'tap', part, phrase: 'tapSwitch' };
   }
-  if (mode.kind === 'repair' && mode.phase === 'fix') return repairHint(world, mode.original);
+  if (mode.kind === 'repair' && mode.phase === 'choose') {
+    const wire = world.wires.find(w => !w.fixed);
+    if (wire) return { type: 'tapWire', wire, at: null, u: clearSpot(world, wire), problem: null, phrase: 'repairChoose' };
+  }
+  if (mode.kind === 'repair' && mode.phase === 'fix') {
+    const hint = repairHint(world, mode.original);
+    if (hint?.type === 'tapWire') hint.u = clearSpot(world, hint.wire);
+    return hint;
+  }
   return null;
 }
 
@@ -918,7 +964,7 @@ function setHint(h: Hint | null) {
   if (currentHint?.type === 'tapWire') currentHint.wire.alert = false;
   currentKey = key;
   currentHint = h;
-  if (h?.type === 'tapWire') h.wire.alert = true;
+  if (h?.type === 'tapWire' && h.problem) h.wire.alert = true;
   Wire.focus = h?.type === 'tapWire' ? h.wire : null;
   hud.setHint(h);
   // On a map the hand may point somewhere off screen: bring that into view (a hand off screen helps nobody).
@@ -976,9 +1022,11 @@ world.on((e) => {
       if (e.wire.b) fx.burst(e.wire.b.attachPoint(tmp).clone(), 16);
       break;
     case 'wireRemoved':
-      if (study?.kind === 'repair' && study.phase !== 'fix') {
+      if (study?.kind === 'repair' && study.phase === 'choose') {
         study.phase = 'fix';
+        setHint(null);
         showStudy(study);
+        voice.say('repairFix', 0);
       }
       sfx.unsnap();
       break;
@@ -989,9 +1037,10 @@ world.on((e) => {
       break;
     case 'switch':
       if (study?.kind === 'try' && e.part.kind === 'switch') {
-        study.used = true;
-        if (study.output === 'ferris') hudRoot().querySelector('.mission h3')!.textContent =
-          e.part.closed ? 'Что будет, если выключить свет?' : 'Как снова запустить колесо?';
+        study.light.used = true;
+        hudRoot().querySelector('.mission h3')!.textContent = study.light.title;
+        setHint(null);
+        voice.stop();
       }
       if (e.part.kind === 'button') sfx.press(e.part.closed);
       else if (e.part.kind !== 'xylophone' && e.part.kind !== 'drum') sfx.click();
@@ -1037,8 +1086,10 @@ function updateHint(dt: number) {
   // Free play is the child's own experiment: nudge later than in missions.
   const free = level === FREE_PLAY || !!level.sandbox;
   // In a task, a problem's culprit is never a wire its plan wants while another would do.
-  if (study?.kind === 'replay') return setHint(null);
-  const problem = problemHint(world, study || map || free ? undefined : plannedWires(world, level));
+  if (study?.kind === 'replay' && !input.enabled) return setHint(null);
+  // A repair restores the saved connections, including unfinished inventions.
+  // Don't mark a protected original wire as an error the child must remove.
+  const problem = study ? null : problemHint(world, map || free ? undefined : plannedWires(world, level));
   if (problem) return setHint(problem);
   if (won) return setHint(null);
   const idle = performance.now() - lastTouch;
@@ -1402,7 +1453,7 @@ function frame(now: number) {
   if (voice.busy) voiceBusyAt = performance.now();
   if (vis && currentHint && spokenKey !== currentKey && performance.now() - voiceBusyAt > 700) {
     spokenKey = currentKey;
-    voice.say(currentHint.phrase, 9000);
+    if (currentHint.phrase !== 'repairChoose') voice.say(currentHint.phrase, 9000);
   }
 
   let fan = 0;

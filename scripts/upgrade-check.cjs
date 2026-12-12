@@ -31,6 +31,20 @@ async function run(browser) {
   await page.reload();
   await ready();
 
+  // Observe the real Web Audio sources. A fallback utterance or fetch alone doesn't count.
+  await page.evaluate(() => {
+    window.takes = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const entry = [...__game.voice.clips].find(([, buffer]) => this.buffer === buffer);
+      if (entry) window.takes.push(entry[0]);
+      return start.apply(this, args);
+    };
+  });
+  const heard = async id => {
+    await page.waitForFunction(key => window.takes.includes(key), id, { timeout: 12000 });
+    console.log('Played offline', id);
+  };
   const cdp = await page.context().newCDPSession(page);
   async function drag(a, b) {
     for (let i = 0; i <= 14; i++) {
@@ -57,12 +71,31 @@ async function run(browser) {
   const before = await saved();
   assert.ok(before.every(Boolean));
   await tap('.inv-repair');
-  await wait(1500);
-  const point = await page.evaluate(() => __game.stage.project(__game.world.wires[0].pointAt(0.5)));
+  await heard('repairChoose');
+  await page.waitForFunction(() => __game.hint?.phrase === 'repairChoose');
+  const point = await page.evaluate(() => {
+    const h = __game.hint;
+    if (h.wire.alert || h.problem) throw Error('Original wire marked as faulty');
+    return __game.stage.project(h.wire.pointAt(h.u));
+  });
   await page.touchscreen.tap(point.x, point.y);
   await page.waitForFunction(() => __game.world.wires.length === 1 && __game.hint?.type === 'connect');
+  await heard('repairFix');
+  const other = await page.evaluate(() => __game.stage.project(__game.world.wires[0].pointAt(0.5)));
+  await page.touchscreen.tap(other.x, other.y);
+  assert.equal(await page.evaluate(() => __game.world.wires.length), 1);
+  await page.waitForFunction(() => __game.hint?.type === 'connect');
   const pair = await page.evaluate(() => [__game.hint.from, __game.hint.to].map(t => __game.stage.project(t.attachPoint())));
-  await drag(...pair);
+  const wrong = await page.evaluate(() => {
+    const t = __game.world.parts[1].terminals.find(t => t !== __game.hint.to && t !== __game.hint.from);
+    return __game.stage.project(t.attachPoint());
+  });
+  await drag(pair[0], wrong);
+  await page.waitForFunction(() => __game.hint?.phrase === 'wrongWire');
+  const mistake = await page.evaluate(() => __game.stage.project(__game.hint.wire.pointAt(__game.hint.u)));
+  await page.touchscreen.tap(mistake.x, mistake.y);
+  await page.waitForFunction(() => __game.hint?.type === 'connect');
+  await drag(pair[1], pair[0]);
   await lit();
   await page.waitForFunction(() => document.querySelector('.mission h3').textContent.includes('восстановлена'));
   await tap('[data-study=back]');
@@ -73,6 +106,7 @@ async function run(browser) {
   await tap('.mach-btn');
   assert.equal(await page.locator('.mach-card').count(), 14);
   await tap('.try-light');
+  await heard('studyPredict');
   async function flip() {
     const pt = await page.evaluate(() => {
       const p = __game.world.parts.find(p => p.kind === 'switch');
@@ -83,9 +117,13 @@ async function run(browser) {
   await wait(1600);
   await flip();
   await page.waitForFunction(() => __game.world.parts[3].closed && Math.abs(__game.world.parts[4].spin) > 0.4);
+  await heard('studyStop');
+  await tap('.mission .speak');
+  assert.equal(await page.evaluate(() => window.takes.filter(k => k === 'studyStop').length), 2);
   await flip();
   await page.waitForFunction(() => !__game.world.parts[3].closed && Math.abs(__game.world.parts[4].spin) < 0.05);
   await tap('[data-study=bell]');
+  await heard('studyBell');
   await wait(1600);
   await flip();
   await page.waitForFunction(() => __game.world.parts[4].ringing);
@@ -94,6 +132,29 @@ async function run(browser) {
   assert.deepEqual(await saved(), before);
   console.log('Sensor, wheel inertia and bell passed');
 
+  // Use a copy of a known circuit to check the explanation after motion starts.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await wait(800);
+  await page.evaluate(() => {
+    const list = JSON.parse(localStorage.getItem('electro-table:inventions'));
+    const parts = [['battery', 0, 3], ['bulb', -1.2, 0], ['lightSensor', 0.9, 0], ['ferris', 0, -3]]
+      .map(([kind, x, z]) => ({ kind, x, z }));
+    const wires = [[0,'a',1,'a'], [0,'b',1,'b'], [0,'a',2,'a'], [2,'b',3,'a'], [3,'b',0,'b']]
+      .map(([i,k,j,l]) => ({ a: [i,k], b: [j,l] }));
+    list.unshift({ ...list[0], id: 'test-replay', parts, wires });
+    localStorage.setItem('electro-table:inventions', JSON.stringify(list));
+  });
+  const original = await saved();
+  await tap('.inv-btn');
+  await tap('.inv-replay');
+  assert.equal(await page.evaluate(() => window.takes.includes('studyLight')), false);
+  await heard('studyLight');
+  assert.ok(await page.evaluate(() => Math.abs(__game.world.parts[3].spin) > 0.12 && document.documentElement.scrollWidth <= innerWidth));
+  await tap('[data-study=back]');
+  await lit();
+  assert.deepEqual(await saved(), original);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await wait(800);
   for (const id of ['farm', 'city', 'factory', 'lab']) {
     await tap('[data-v=map]');
     await tap('[data-map=' + id + ']');

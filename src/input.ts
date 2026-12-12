@@ -38,6 +38,9 @@ export interface InputHooks {
   onViewMoved?(): void;
   /** A wire a hint is pointing at; taps near it pick it over neighbours. */
   preferredWire?(): Wire | null;
+  /** Repair starts with one removal. The other original connections stay put. */
+  canRemoveWire?(wire: Wire): boolean;
+  canStartWire?(): boolean;
   /** A part taken from the panel was released without being dragged out. */
   onSpawnTap?(part: Part): void;
 }
@@ -153,7 +156,7 @@ export class Input {
     const hit = this.stage.raycast(x, y, this.world.parts.flatMap((p) => p.pickables))[0];
     const part = hit?.object.userData.part as Part | undefined;
     const control = !!part && part.controlAt(hit!.object, hit!.point);
-    const t = this.allowWiring ? this.terminalAt(x, y) : null;
+    const t = this.allowWiring && this.hooks.canStartWire?.() !== false ? this.terminalAt(x, y) : null;
     if (t && !(control && !this.onPost(t, x, y))) return this.startWire(t);
 
     // Wires lie on top of parts, so they get the first look — except over a
@@ -197,12 +200,12 @@ export class Input {
       return d;
     };
     const preferred = this.hooks.preferredWire?.();
-    if (preferred && this.world.wires.includes(preferred) && dist(preferred) < 34) return preferred;
+    if (preferred && this.world.wires.includes(preferred) && this.hooks.canRemoveWire?.(preferred) !== false && dist(preferred) < 34) return preferred;
     let best: Wire | null = null;
     let bestD = 16;
     for (let i = this.world.wires.length - 1; i >= 0; i--) {
       const w = this.world.wires[i];
-      if (w.fixed) continue;
+      if (w.fixed || this.hooks.canRemoveWire?.(w) === false) continue;
       const d = dist(w);
       if (d < bestD - 3) {
         best = w;
@@ -266,7 +269,7 @@ export class Input {
         this.hooks.onViewMoved?.();
         break;
       case 'press-part': {
-        if (Math.hypot(x - m.x, y - m.y) > TAP_MOVE && m.part.seated && m.part.terminals.length) {
+        if (Math.hypot(x - m.x, y - m.y) > TAP_MOVE && m.part.seated && m.part.terminals.length && this.allowWiring && this.hooks.canStartWire?.() !== false) {
           // On its ring: a drag from it is a wire from its post nearest the finger's start.
           const v = new THREE.Vector3();
           const near = [...m.part.terminals].sort((a, b) => {

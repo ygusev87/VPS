@@ -1,6 +1,5 @@
-// Spoken hints and names, in Russian. Each phrase id has a recorded clip
-// (Higgsfield text2speech_v2, ElevenLabs voice "Elena"); the text below is
-// what was recorded and what speech synthesis falls back to.
+// Russian lines for the recorded voices and the speech synthesis fallback.
+// Only files present at build time enter the offline recording bank.
 
 export const PHRASES = {
   hello: 'Привет! Давай собирать схемы!',
@@ -15,6 +14,12 @@ export const PHRASES = {
   connect: 'Проведи пальчиком от кружочка к кружочку.',
   drag: 'Перетащи деталь на стол.',
   tapSwitch: 'Нажми на выключатель!',
+  studyPredict: 'Как думаешь, что включится вместе с лампочкой?',
+  studyStop: 'А если выключить свет, что остановится?',
+  studyBell: 'Попробуй позвонить с помощью света!',
+  studyLight: 'Смотри, свет попадает на датчик. И колесо крутится!',
+  repairChoose: 'Сними один провод и передай планшет другому игроку.',
+  repairFix: 'Куда вернуть провод, чтобы всё снова заработало?',
   short: 'Ой-ой! Плюс и минус батарейки соединились напрямую. Батарейка греется! Нажми на этот провод, чтобы убрать его.',
   reversed: 'Светодиод подключён наоборот. Убери этот провод, а потом соедини красный плюс с красным плюсом!',
   buzzerReversed: 'Пищалка подключена наоборот. Убери этот провод, а потом соедини красный плюс с красным плюсом!',

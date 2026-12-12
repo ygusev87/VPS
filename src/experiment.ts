@@ -2,6 +2,9 @@ import type { Invention } from './saves';
 import type { Level } from './levels';
 import type { World } from './world';
 import type { Hint } from './hints';
+import type { PhraseId } from './voice';
+import type { Wire } from './wires';
+import type { Part } from './parts/base';
 
 export type Table = Pick<Invention, 'parts' | 'wires'>;
 export type Output = 'ferris' | 'bell';
@@ -10,7 +13,7 @@ type End = Table['wires'][number]['a'];
 export const experiment: Level = {
   id: 'light-study', title: 'Свет и движение', task: 'Что включит свет?',
   icon: 'lightSensor', parts: [], tray: [], chain: [], fixed: true,
-  intro: 'tapSwitch', winPhrase: 'winChain', goal: () => false,
+  intro: 'studyPredict', winPhrase: 'winChain', goal: () => false,
 };
 
 /** A separate branch powers the lamp. Only the sensor switches the second loop. */
@@ -56,13 +59,89 @@ export function sameLinks(a: Table, b: Table) {
   return actual.size === b.wires.length && b.wires.every(w => actual.has(key(w)));
 }
 
+export function originalLink(world: World, original: Table, wire: Wire) {
+  return original.wires.some(({ a, b }) => {
+    const from = world.parts[a[0]]?.terminal(a[1]), to = world.parts[b[0]]?.terminal(b[1]);
+    return from && to && wire.touches(from) && wire.touches(to);
+  });
+}
+
 export function repairHint(world: World, original: Table): Hint | null {
   const port = ([i, key]: End) => world.parts[i]?.terminal(key);
   const matching = (a: End, b: End) => world.wires.find(w => w.touches(port(a)) && w.touches(port(b)));
-  const wrong = world.wires.find(w => !original.wires.some(link => matching(link.a, link.b) === w));
+  const wrong = world.wires.find(w => !originalLink(world, original, w));
   if (wrong) return { type: 'tapWire', wire: wrong, at: null, u: 0.5, problem: 'wrong', phrase: 'wrongWire' };
   const missing = original.wires.find(link => !matching(link.a, link.b));
   if (!missing) return null;
   const from = port(missing.a), to = port(missing.b);
   return from && to ? { type: 'connect', from, to, phrase: 'connect' } : null;
+}
+
+// Stay close enough to light the sensor, while leaving room for the other
+// devices. Prefer a visible spot and a short, straight drag.
+export function sensorTarget(world: World, lamp: Part, sensor: Part) {
+  const center = lamp.root.position;
+  const start = sensor.root.position;
+  const angle = Math.atan2(start.z - center.z, start.x - center.x);
+  let best = -Infinity;
+  const target = center.clone();
+  for (let i = 0; i < 24; i++) {
+    const a = angle + i * Math.PI / 12;
+    const point = center.clone().set(center.x + 2.1 * Math.cos(a), 0, center.z + 2.1 * Math.sin(a));
+    let room = 0.3;
+    for (const p of world.parts) {
+      if (p === sensor || p === lamp) continue;
+      room = Math.min(room, point.distanceTo(p.root.position) - sensor.radius - p.radius);
+    }
+    const score = room * 10 - point.distanceTo(start) - (world.stage.inView(point, 42) ? 0 : 8);
+    if (score > best) {
+      best = score;
+      target.copy(point);
+    }
+  }
+  return target;
+}
+
+/** The question follows what the child can see. A closed switch alone
+ * doesn't prove the sensor is in range or that the wheel is turning. */
+export class LightStudy {
+  private stable = 0;
+  private asked = false;
+  private missing = 0;
+  private running = false;
+  used = false;
+
+  constructor(readonly output: Output | 'replay') {}
+
+  get phrase(): PhraseId {
+    if (this.output === 'replay') return this.running ? 'studyLight' : 'lightTip';
+    if (this.needsLight) return 'lightTip';
+    if (this.output === 'bell') return this.running ? 'bell' : 'studyBell';
+    return this.running ? 'studyStop' : this.used ? 'tapSwitch' : 'studyPredict';
+  }
+
+  repeat() {
+    if (this.running) this.asked = true;
+    return this.phrase;
+  }
+
+  get needsLight() {
+    return this.missing >= 0.8;
+  }
+
+  get title() {
+    if (this.needsLight) return 'Подвинь датчик к лампе';
+    if (this.output === 'replay') return 'Как свет включает колесо';
+    if (this.output === 'bell') return this.running ? 'Звонок звенит!' : 'Как позвонить светом?';
+    return this.running ? 'Что будет, если выключить свет?' : this.used ? 'Как снова запустить колесо?' : 'Что включит свет?';
+  }
+
+  step(dt: number, lit: boolean, active: boolean, quiet: boolean): PhraseId | null {
+    this.running = lit && active;
+    this.stable = this.running ? this.stable + dt : 0;
+    this.missing = lit && !active ? this.missing + dt : 0;
+    if (this.asked || !quiet || this.stable < 0.7 || this.output === 'bell') return null;
+    this.asked = true;
+    return this.phrase;
+  }
 }

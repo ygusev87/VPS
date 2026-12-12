@@ -623,7 +623,7 @@ export class Hud {
         break;
       case 'tapWire':
         this.hintScreen = { a: at((o) => h.wire.pointAt(h.u, o)) };
-        this.badge.innerHTML = h.problem === 'short' ? ICON.shortBadge : h.problem === 'reversed' ? ICON.swapBadge : ICON.bypassBadge;
+        if (h.problem) this.badge.innerHTML = h.problem === 'short' ? ICON.shortBadge : h.problem === 'reversed' ? ICON.swapBadge : ICON.bypassBadge;
         break;
       case 'drag': {
         const to = h.to.clone();
@@ -653,7 +653,7 @@ export class Hud {
       el.style.display = p ? '' : 'none';
       if (p) el.style.transform = `translate(${p.x}px, ${p.y}px)`;
     };
-    const red = h.type === 'tapWire';
+    const red = h.type === 'tapWire' && !!h.problem;
     this.haloA.classList.toggle('is-red', red);
     this.haloB.classList.toggle('is-red', red);
     this.haloA.classList.toggle('is-weak', h.type === 'weak');

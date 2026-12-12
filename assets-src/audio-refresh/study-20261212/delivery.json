@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-12",
+  "source": "ElevenLabs MCP",
+  "voice": "Lika - Soothing & calming",
+  "model": "eleven_v4",
+  "language": "ru",
+  "takesPerPhrase": 2,
+  "discountPercent": 50,
+  "estimate": 270.0,
+  "launch": 274.0,
+  "completed": 270.0,
+  "clips": [
+    {
+      "phraseId": "studyPredict",
+      "text": "Как думаешь, что включится вместе с лампочкой?",
+      "take": 2,
+      "estimate": 46.0,
+      "launch": 46.0,
+      "completed": 46.0,
+      "source": {
+        "sha256": "8477e4267fb80d5222dc04a167e70be1f133649a40464586b901b8c9f24cdd1f",
+        "bytes": 68160,
+        "lufs": -27.88,
+        "peak": -10.03,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "3.120000"
+      },
+      "gainDb": 7.03,
+      "public": {
+        "sha256": "d271f9c2d22dd96614a682d5f8f73eb3076a0ad5ef27aa5042bb6f6b3b7b6f8a",
+        "bytes": 19244,
+        "lufs": -21.31,
+        "peak": -3.52,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "3.120000"
+      }
+    },
+    {
+      "phraseId": "studyStop",
+      "text": "А если выключить свет, что остановится?",
+      "take": 2,
+      "estimate": 39.0,
+      "launch": 40.0,
+      "completed": 39.0,
+      "source": {
+        "sha256": "3c89333a69de88942c37702f474f9e547afcf55c2547744fbf98f5935b181277",
+        "bytes": 66906,
+        "lufs": -27.19,
+        "peak": -10.97,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "3.040000"
+      },
+      "gainDb": 6.34,
+      "public": {
+        "sha256": "0ce2091151ca462a46187d01523f473596759cd6facf9b5dd0c82f11cafa791e",
+        "bytes": 18812,
+        "lufs": -21.27,
+        "peak": -5.08,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "3.040000"
+      }
+    },
+    {
+      "phraseId": "studyBell",
+      "text": "Попробуй позвонить с помощью света!",
+      "take": 2,
+      "estimate": 35.0,
+      "launch": 36.0,
+      "completed": 35.0,
+      "source": {
+        "sha256": "813cac445ea70a8070dafa70889b49d76f797e26e4c99c33dbe1956b5fef903c",
+        "bytes": 56457,
+        "lufs": -24.99,
+        "peak": -10.15,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "2.400000"
+      },
+      "gainDb": 4.14,
+      "public": {
+        "sha256": "91120744d9b5b3d0bffb4242c73f4a76fdf6ed28a3f25c2294c17dae74269a95",
+        "bytes": 14924,
+        "lufs": -21.29,
+        "peak": -6.42,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "2.400000"
+      }
+    },
+    {
+      "phraseId": "studyLight",
+      "text": "Смотри, свет попадает на датчик. И колесо крутится!",
+      "take": 2,
+      "estimate": 51.0,
+      "launch": 52.0,
+      "completed": 51.0,
+      "source": {
+        "sha256": "471d2fb75dc06777ee5be0bb8f311a80e161030096684e6963bf783ed5e97a30",
+        "bytes": 84878,
+        "lufs": -23.28,
+        "peak": -6.94,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "4.160000"
+      },
+      "gainDb": 2.43,
+      "public": {
+        "sha256": "421d93dfa82841c469629476d45d1cff50f6306c7141791accaf08d060ec7e1c",
+        "bytes": 25580,
+        "lufs": -21.29,
+        "peak": -4.85,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "4.160000"
+      }
+    },
+    {
+      "phraseId": "repairChoose",
+      "text": "Сними один провод и передай планшет другому игроку.",
+      "take": 2,
+      "estimate": 51.0,
+      "launch": 52.0,
+      "completed": 51.0,
+      "source": {
+        "sha256": "eea72de18a6effef324a3b9a7ffe72c0f86ebc9ad331eff153e7e327aa211cb2",
+        "bytes": 78191,
+        "lufs": -25.4,
+        "peak": -10.8,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "3.760000"
+      },
+      "gainDb": 4.55,
+      "public": {
+        "sha256": "7c6f2cd6a766a393dc41ae7cca339a601a025769e193bc984992d32c84d1da6e",
+        "bytes": 23132,
+        "lufs": -21.27,
+        "peak": -6.87,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "3.760000"
+      }
+    },
+    {
+      "phraseId": "repairFix",
+      "text": "Куда вернуть провод, чтобы всё снова заработало?",
+      "take": 1,
+      "estimate": 48.0,
+      "launch": 48.0,
+      "completed": 48.0,
+      "source": {
+        "sha256": "a1d836b2f59ac5db6d5d98d4e1fd4b27f8199af657c095ff6f3e60f388638a18",
+        "bytes": 65652,
+        "lufs": -25.33,
+        "peak": -10.94,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "2.960000"
+      },
+      "gainDb": 4.48,
+      "public": {
+        "sha256": "b7e24d1a6b2a1b769b4747f1a3972474154073d77a8de40323643b8789f35826",
+        "bytes": 18380,
+        "lufs": -21.29,
+        "peak": -7.02,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "2.960000"
+      }
+    }
+  ]
+}
