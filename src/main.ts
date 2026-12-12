@@ -97,8 +97,10 @@ window.addEventListener('resize', () => {
     const turn = performance.now();
     setTimeout(() => {
       if (scene !== sceneId || input.touching || input.busy || lastTouch > turn || stage.ownLook > turn) return;
-      if (map) map.refocus(true);
-      else frameParts();
+      if (map) {
+        map.refocus(true);
+        focusPuzzle(currentHint);
+      } else frameParts();
     }, 350);
   }
   lastWide = wide;
@@ -892,6 +894,24 @@ function win() {
   }, 1700);
 }
 
+function focusPuzzle(h: Hint | null) {
+  // Show the whole station first. When the hand points at a small tile,
+  // move in once, keeping both posts visible and respecting manual zoom.
+  if (mapName === 'factory' && h?.type === 'tap' && h.phrase === 'turnTile' &&
+      stage.ownLook < levelStart && !input.touching && !input.busy) {
+    const part = h.part;
+    const center = part.root.position;
+    const scale = part.root.scale.x;
+    if (stage.pixelsPerUnit(center) * scale < 43) {
+      const margin = ((part.kind === 'wireBox' ? 1 : 1.5) + 0.85) * scale;
+      mapFocus = [center.clone().add(new THREE.Vector3(-margin, 0, -margin)),
+        center.clone().add(new THREE.Vector3(margin, 0, margin))];
+      return true;
+    }
+  }
+  return false;
+}
+
 function setHint(h: Hint | null) {
   const key = hintKey(h);
   if (key === currentKey) return;
@@ -903,6 +923,7 @@ function setHint(h: Hint | null) {
   hud.setHint(h);
   // On a map the hand may point somewhere off screen: bring that into view (a hand off screen helps nobody).
   const pts = map ? hintPoints(h) : [];
+  if (focusPuzzle(h)) return;
   if (pts.length && pts.some((p) => !stage.inView(p))) mapFocus = pts.flatMap((p) => [p.clone().add(new THREE.Vector3(-2.5, 0, -2.5)), p.clone().add(new THREE.Vector3(2.5, 0, 2.5))]);
 }
 
