@@ -883,7 +883,7 @@ body.on-map .brand {
     transform: scale(2.3);
   }
 }
-.hand {
+.hand, .second-hand {
   position: absolute;
   left: 0;
   top: 0;
@@ -978,6 +978,7 @@ body.on-map .brand {
   z-index: 22;
   animation: next-in 0.5s var(--spring) both, next-pulse 1.8s ease-in-out 0.5s infinite;
 }
+.next img { width: 40px; height: 40px; margin-left: -12px; }
 .next svg {
   width: 24px;
   height: 24px;
@@ -1259,9 +1260,6 @@ body.is-night .brand {
     width: 36px;
     padding: 0;
     justify-content: center;
-  }
-  .next {
-    bottom: calc(var(--safe-b) + 72px);
   }
 }
 

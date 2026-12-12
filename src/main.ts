@@ -113,6 +113,8 @@ window.addEventListener('resize', () => {
 
 // Navigation invalidates pending loads immediately. Only a committed scene owns feedback.
 let navigation = 0;
+let loadingMap = -1;
+let firstFanOffer = false;
 let sceneId = 0;
 let level: Level = LEVELS[0];
 /** The map open now (null on the workbench), and which one it is. */
@@ -256,6 +258,7 @@ const hud = new Hud(stage, {
   onNext: () => {
     sfx.unlock();
     sfx.pop();
+    if (firstFanOffer) return startLevel(LEVELS[1]);
     if (level.machine) {
       const k = MACHINES.indexOf(level);
       return startLevel(MACHINES[k + 1] ?? FREE_PLAY);
@@ -406,7 +409,7 @@ function earnSticker(id: string, at: THREE.Vector3, delay = 0) {
     if (owner !== sceneId) return shelf.updateCount();
     shelf.fly(st, stage.project(at));
     setTimeout(() => owner === sceneId && sfx.star(), 250);
-    if (!voice.busy) voice.say('newSticker', 0);
+    if (!voice.busy && !hud.choosingMap && navigation !== loadingMap) voice.say('newSticker', 0);
   }, delay);
 }
 
@@ -668,6 +671,9 @@ function advanceTrip(dt: number) {
 async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?: string) {
   hud.hideMapDone();
   const request = ++navigation;
+  loadingMap = request;
+  voice.stop();
+  setHint(null);
   const def = MAPS[name];
   const paint = name === 'city' ? shipment ?? delivery.bear : undefined;
   // The city's lawns borrow the farm's painted flowers and shrubs; the factory's yard the farm's grass and trees and the city's paving and road.
@@ -681,6 +687,7 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
     name === 'factory' ? loadKit('city', ['paving-main', 'road-strip', 'kerb-strip']) : null,
   ]);
   if (request !== navigation) return;
+  loadingMap = -1;
   changeScene();
   forgetKits(name === 'city' ? ['city', 'farm'] : name === 'factory' ? ['factory', 'farm', 'city'] : [name]);
   // A view asked for by the map just left is not this one's.
@@ -689,11 +696,14 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
   won = false;
   goalHeld = 0;
   hintShownOnce = false;
-  hud.showNext(false);
   level.tray = def.tray();
   hud.setLevel(level, progress.done);
   const m = (map = def.make({
-    say: (id, then) => (then ? voice.sayThen(id, then) : voice.say(id, 0)),
+    say: (id, then) => {
+      if (request !== navigation || hud.choosingMap) return;
+      if (then) voice.sayThen(id, then);
+      else voice.say(id, 0);
+    },
     cue: (name) => voice.cue(name),
     chime: () => sfx.star(),
     cheer: (at) => {
@@ -787,19 +797,18 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
   saveProgress(progress);
   // Once per visit: tell them the map moves under the finger.
   if (!shipment) setTimeout(() => {
-    if (map === m && !m.transitioning && !m.score[0] && !voice.busy) voice.say(def.move, 0);
+    if (map === m && request === navigation && !hud.choosingMap && !m.transitioning && !m.missionIcon && !m.score[0] && !voice.busy) voice.say(def.move, 0);
   }, 9000);
   refreshTray();
   // The first one to help close up (start asked for it); the compass shows the whole map.
   levelStart = performance.now();
   lastTouch = levelStart;
   setHint(null);
-  // Back again: who is waiting for help says so; a new visit hears the welcome.
+  // The camera already picked a helper. Name their task before the first gesture.
   keepPlay(true);
   if (shipment) return;
   if (sticker) m.visitSticker(sticker);
-  else if (carryOn) m.replay();
-  else voice.say(level.intro, 0);
+  else m.introduce();
 }
 /** The farm, as the debug handle and tests call it. */
 const startFarm = (fresh = false) => startMap('farm', fresh);
@@ -1042,6 +1051,8 @@ function replaceTable(next: TableKept | null) {
 }
 
 function changeScene() {
+  firstFanOffer = false;
+  hud.showNext(false);
   closeTrip();
   if (study) {
     study = undefined;
@@ -1080,7 +1091,6 @@ function startLevel(l: Level, instant = false, speak = true, replacement?: Table
   won = false;
   goalHeld = 0;
   hintShownOnce = false;
-  hud.showNext(false);
   hud.setLevel(l, progress.done);
   if (draft && Array.isArray(draft.parts)) restore(world, draft);
   else l.parts.forEach((p, i) => {
@@ -1171,13 +1181,30 @@ function setHint(h: Hint | null) {
   const pts = map ? hintPoints(h) : [];
   if (focusPuzzle(h)) return;
   if (stage.ownLook > levelStart && performance.now() - stage.ownLook < 40000) return;
-  // On narrow screens the cart's two studs can be only 20 px apart.
-  // Once the lever is seated, frame both pairs together for wiring.
-  if (h?.type === 'connect' && h.to.part.kind === 'railCart' && mapName === 'factory' &&
-      stage.pixelsPerUnit(pts[1]) < 32 && !input.touching && !input.busy) {
-    const pins = [h.from.part, h.to.part].flatMap(p => ['a', 'b'].map(k => p.terminal(k).attachPoint()));
-    mapFocus = [...pins, h.from.part.root.position].flatMap(p => [p.clone().add(new THREE.Vector3(-1.9, 0, -2)), p.clone().add(new THREE.Vector3(1.6, 0, 2))]);
-    return;
+  if (map && h?.type === 'connect' && !input.touching && !input.busy) {
+    const pins = [h.from, h.to].flatMap(t => t.part.terminals
+      .filter(other => other.polarity === t.polarity || t.part.terminals.length === 2)
+      .map(other => other.attachPoint()));
+    const crowded = [h.from, h.to].some(t => {
+      const a = stage.project(t.attachPoint());
+      return t.part.terminals.some(other => {
+        if (other === t) return false;
+        const b = stage.project(other.attachPoint());
+        return Math.hypot(a.x - b.x, a.y - b.y) < 32;
+      });
+    });
+    if (crowded || pts.some(p => !stage.inView(p, 18))) {
+      // Keep both ends of the gesture in the same view, including the return posts.
+      mapFocus = pins.flatMap(p => [p.clone().add(new THREE.Vector3(-0.7, 0, -1)), p.clone().add(new THREE.Vector3(0.7, 0, 1))]);
+      return;
+    }
+  }
+  if (map instanceof FactoryMap && h?.type === 'tap' && h.part.kind === 'reverser') {
+    const controls = map.driveView(h.part);
+    if (controls) {
+      mapFocus = controls;
+      return;
+    }
   }
   if (pts.length && pts.some((p) => !stage.inView(p))) mapFocus = pts.flatMap((p) => [p.clone().add(new THREE.Vector3(-2.5, 0, -2.5)), p.clone().add(new THREE.Vector3(2.5, 0, 2.5))]);
 }
@@ -1246,6 +1273,13 @@ world.on((e) => {
       if (e.type === 'partRemoved') sfx.pop();
       break;
     case 'switch':
+      if (map instanceof FactoryMap && (stage.ownLook < levelStart || performance.now() - stage.ownLook >= 40000)) {
+        const ride = map.rideView(e.part);
+        if (ride && !input.touching && !hud.choosingMap) {
+          mapFocus = null;
+          stage.frame(ride, false, mapPpu());
+        }
+      }
       if (study?.kind === 'try' && e.part.kind === 'switch') {
         study.light.used = true;
         hudRoot().querySelector('.mission h3')!.textContent = study.light.title;
@@ -1296,7 +1330,7 @@ function updateHint(dt: number) {
   // Free play is the child's own experiment: nudge later than in missions.
   const free = level === FREE_PLAY || !!level.sandbox;
   // In a task, a problem's culprit is never a wire its plan wants while another would do.
-  if ((study?.kind === 'replay' && !input.enabled) || hud.findingItem) return setHint(null);
+  if (loadingMap === navigation || hud.choosingMap || (study?.kind === 'replay' && !input.enabled) || hud.findingItem) return setHint(null);
   // A repair restores the saved connections, including unfinished inventions.
   // Don't mark a protected original wire as an error the child must remove.
   const problem = study ? null : problemHint(world, map || free ? undefined : plannedWires(world, level));
@@ -1313,16 +1347,18 @@ function updateHint(dt: number) {
   if (!h) return setHint(null);
   // Keep showing a hint that is already up; new ones wait for the child to pause.
   if (currentHint && hintKey(currentHint) === hintKey(h)) return;
-  if (idle > wait && performance.now() - levelStart > 1200) {
+  if ((idle > wait || (h.type === 'tap' && h.both?.held.some(Boolean))) && performance.now() - levelStart > 1200) {
     hintShownOnce = true;
     setHint(h);
   } else setHint(null);
 }
 
 function hintVisible() {
-  if (!currentHint || input.busy) return false;
-  if (map && (map.transitioning || !stage.settled || map.attention || hintPoints(currentHint).some(p => !stage.inView(p, 8)))) return false;
-  return isProblem(currentHint) || performance.now() - lastTouch > 1200;
+  if (!currentHint || loadingMap === navigation || hud.choosingMap) return false;
+  const held = currentHint.type === 'tap' && currentHint.both?.held.some(Boolean);
+  if (input.busy && !held) return false;
+  if (map && (mapFocus || map.transitioning || !stage.settled || map.attention || hintPoints(currentHint).some(p => !stage.inView(p, 8)))) return false;
+  return !!held || isProblem(currentHint) || performance.now() - lastTouch > 1200;
 }
 
 // ───────── Part sounds ─────────
@@ -1639,12 +1675,13 @@ function frame(now: number) {
     fx.night = night;
     const [n, of] = map.score;
     const score = n >= of ? 'Всё сделано! ★' : `Помощь: ${n} из ${of}`;
-    const task = map instanceof FactoryMap && !isProblem(currentHint) ? map.cartAction : '';
+    const task = map instanceof FactoryMap && !isProblem(currentHint) ? map.stationAction : '';
+    const icon = map.missionIcon;
     const title = task || map.attentionLabel || level.title;
-    const label = title + score;
+    const label = title + score + icon;
     if (label !== mapScore) {
       mapScore = label;
-      hud.setMapMode(mapName!, title, title !== level.title ? `${level.title} · ${score}` : score, thumb(task ? 'reverser' : level.icon, true));
+      hud.setMapMode(mapName!, title, title !== level.title ? `${level.title} · ${score}` : score, icon ? thumb(icon, true) : '');
     }
   }
   if (study) updateStudy(study, Math.min(0.1, realDt));
@@ -1652,9 +1689,21 @@ function frame(now: number) {
   // The factory hall's background sound (none elsewhere).
   sfx.setHall(map instanceof FactoryMap ? map.hallSound : 0);
 
+  if (firstFanOffer && (world.parts.length !== 2 || !LEVELS[0].goal(world))) {
+    firstFanOffer = false;
+    hud.showNext(false);
+  }
   if (level === FREE_PLAY && !map && !progress.done.has('bulb')) {
     goalHeld = LEVELS[0].goal(world) ? goalHeld + realDt : 0;
     if (goalHeld > 0.5) {
+      if (starterPair() && !progress.done.has('fan')) {
+        firstFanOffer = true;
+        hud.showNext(true, 'fan');
+        const owner = sceneId;
+        setTimeout(() => {
+          if (owner === sceneId && firstFanOffer && !voice.busy && !hud.choosingMap && navigation !== loadingMap) voice.say('next', 0);
+        }, 3000);
+      }
       progress.done.add('bulb');
       saveProgress(progress);
       hud.setLevel(level, progress.done);
@@ -1669,7 +1718,7 @@ function frame(now: number) {
   updateHint(dt);
   const vis = hintVisible();
   const attention = map?.attention;
-  const point = attention && !input.busy && !input.touching && stage.settled ? stage.project(attention) : null;
+  const point = attention && loadingMap !== navigation && !hud.choosingMap && !input.busy && !input.touching && stage.settled ? stage.project(attention) : null;
   hud.updateHints(dt, vis && !point, point);
   hud.updateTag(input.carried);
   // A hint speaks only once the voice has been quiet a moment: it must not cut

@@ -14,7 +14,8 @@ import { paints } from './delivery';
 import { teddy } from './shop';
 import { groundMaterial, type GroundPlan } from './ground';
 import { cards, grassMaterial, hasKit, kitPieces, patches, ribbons, standees, tiledRects, toned } from './kit';
-import { type Hint } from './hints';
+import { motorPair, motorPosition } from './motor-pair';
+import { clearSpot, type Hint } from './hints';
 import { hasModel, model, type Fit } from './parts/assets';
 import type { Part, PartKind, Terminal } from './parts/base';
 import type { Substation } from './parts/city';
@@ -253,7 +254,7 @@ export class FactoryMap extends StoryMap {
   /** Pools of lamplight on the floor (the lamps themselves hung as white blots over the stations: none). */
   private lamps: THREE.Mesh[] = [];
   /** Toys on the line: how far along (x) and what has been done to them. */
-  private toys: (Workpiece & { m: THREE.Group })[] = [];
+  private toys: (Workpiece & { m: THREE.Group; transfer?: number })[] = [];
   /** Toys gone through each station of the day line (lathe, press, robot, hoist) and of the evening's (paint, grinder, welder, end). */
   private passed = [0, 0, 0, 0];
   private evePassed = [0, 0, 0, 0];
@@ -261,7 +262,6 @@ export class FactoryMap extends StoryMap {
   private blanks = 0;
   private cartWasHome = true;
   private strokesSeen = 0;
-  private hoistWasTop = false;
   /** Seconds the lathe has turned at its speed. */
   private turned = 0;
   /** Gear taps seen (a tap sends a gear on its shaft back into the drawer). */
@@ -421,10 +421,13 @@ export class FactoryMap extends StoryMap {
   /** A lever put on its place gets its supply from the station's pole at once; the child wires it on to the motor. */
   private layLevers() {
     for (const [spot, at] of [[CART_LEVER, CART_POLE], [HOIST_LEVER, HOIST_POLE], [MOVE_LEVER, CRANE_POLE], [LIFT_LEVER, CRANE_POLE]] as const) {
-      const lever = this.on(spot, ['reverser']);
+      const lever = this.on(spot, ['reverser']) as Reverser | undefined;
       if (!lever?.seated) continue;
       // Bigger on its place, so its three arrows are big enough for a child's finger.
       if (lever.root.scale.x !== LEVER_SCALE) lever.root.scale.setScalar(LEVER_SCALE);
+      const machine = spot === CART_LEVER ? this.cart : spot === HOIST_LEVER ? this.hoist : this.gantry;
+      const pair = this.outputs(lever, machine, spot === MOVE_LEVER ? '1' : spot === LIFT_LEVER ? '2' : '');
+      lever.showAxis(spot === LIFT_LEVER || spot === HOIST_LEVER, pair.reversed);
       const pole = this.poles.get(at)!;
       this.lay(pole.terminal('a'), lever.terminal('p'));
       this.lay(lever.terminal('n'), pole.terminal('b'));
@@ -785,6 +788,24 @@ export class FactoryMap extends StoryMap {
       leg.position.set(x, 0.12, LINE_Z);
       hall.add(leg);
     }
+    // Short transfer beds take a piece off the moving belt to the actual work surface.
+    const edge = mat('#44536a', 0.45, 0.4);
+    const roller = mat('#b9c8d4', 0.4, 0.6);
+    for (const bench of [PRESS, HOIST]) {
+      const start = bench.z + 1.6, end = LINE_Z - 0.7;
+      for (const dx of [-0.52, 0.52]) {
+        const rail = mesh(new THREE.BoxGeometry(0.1, 0.25, end - start), edge, false);
+        rail.position.set(bench.x + dx, 0.35, (start + end) / 2);
+        hall.add(rail);
+      }
+      const count = Math.ceil((end - start) / 0.3);
+      for (let i = 0; i < count; i++) {
+        const wheel = mesh(new THREE.CylinderGeometry(0.105, 0.105, 1, 8), roller, false);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(bench.x, 0.395, start + (i + 0.5) * (end - start) / count);
+        hall.add(wheel);
+      }
+    }
     // The evening line, along the south of the hall.
     // It ends where the second lorry's bed begins (its last boxes go straight in).
     const [b0, b1] = [EVE_START - 0.4, EVE_STATIONS[3] + 0.4];
@@ -872,6 +893,7 @@ export class FactoryMap extends StoryMap {
     this.robot.terminal('b').shaped('triangle');
     this.hoist = this.pin('lift', HOIST) as Lift;
     this.hoist.hoistSkin();
+    this.hoist.driver = false;
     // The machines of a real shop are big (industrial-b): shown half as large again. Not the lathe and its motor,
     // whose shafts must stay 1.4 apart for the child's gears.
     for (const p of [this.box, this.press, this.board, this.robot, this.cart, this.hoist]) p.root.scale.setScalar(MACHINE_SCALE);
@@ -961,9 +983,9 @@ export class FactoryMap extends StoryMap {
     add({ critter: get('foreman'), phase: 'day', ask: 'boxAsk', thanks: 'boxHappy', icon: 'bulb', kinds: [], spot: BOX, supply: PANEL_POLE, focus: [get('foreman').home, PANEL.clone(), BOX.clone()], met: () => this.lit, picture: 'factory-bubble-dark-lamp', sticker: 'breaker' });
     add({ critter: get('worker'), phase: 'day', after: 'foreman', ask: 'cartAsk', thanks: 'cartHappy', icon: 'reverser', kinds: ['reverser'], spot: CART_LEVER, supply: CART_POLE, focus: [get('worker').home, CART.clone(), CART_LEVER.clone()], met: () => this.toys.length > 0 || this.passed[0] > 0, sticker: 'cart' });
     add({ critter: get('worker2'), phase: 'day', after: 'worker', ask: 'latheAsk', thanks: 'latheHappy', icon: 'bigGear', kinds: gears, spot: LATHE_SHAFT, more: [{ icon: 'smallGear', kinds: gears, spot: MOTOR_SHAFT }], focus: [LATHE.clone(), MOTOR.clone()], met: () => this.passed[0] > 0, picture: 'factory-bubble-gears', sticker: 'lathe' });
-    add({ critter: get('worker3'), phase: 'day', after: 'worker2', ask: 'press2Ask', thanks: 'press2Happy', icon: 'safetyPress', kinds: [], spot: PRESS, focus: [PRESS.clone()], met: () => this.passed[1] > 0, picture: 'factory-bubble-two-hands', sticker: 'press' });
+    add({ critter: get('worker3'), phase: 'day', after: 'worker2', ask: 'press2Ask', thanks: 'press2Happy', icon: 'safetyPress', kinds: [], spot: PRESS, focus: [PRESS.clone(), v(PRESS.x - 2, LINE_Z), v(PRESS.x + 2, LINE_Z)], met: () => this.passed[1] > 0, picture: 'factory-bubble-two-hands', sticker: 'press' });
     add({ critter: get('worker4'), phase: 'day', after: 'worker3', ask: 'plugAsk', thanks: 'plugHappy', icon: 'robotArm', kinds: [], spot: BOARD, focus: [ROBOT.clone(), BOARD.clone()], met: () => this.passed[2] > 0, picture: 'factory-bubble-triangle-plug', sticker: 'robot' });
-    add({ critter: this.lorry, phase: 'day', after: 'worker4', ask: 'hoistAsk', thanks: 'hoistHappy', icon: 'reverser', kinds: ['reverser'], spot: HOIST_LEVER, focus: [HOIST.clone(), HOIST_LEVER.clone(), LORRY.clone()], met: () => this.loaded >= 1, picture: 'factory-bubble-box-lorry', sticker: 'lorry' });
+    add({ critter: this.lorry, phase: 'day', after: 'worker4', ask: 'hoistAsk', thanks: 'hoistHappy', icon: 'reverser', kinds: ['reverser'], spot: HOIST_LEVER, focus: [HOIST.clone(), HOIST_LEVER.clone(), LORRY.clone(), v(HOIST.x - 4, LINE_Z)], met: () => this.loaded >= 1, picture: 'factory-bubble-box-lorry', sticker: 'lorry' });
     // The evening shift.
     add({ critter: get('worker5'), phase: 'evening', ask: 'storeAsk', thanks: 'storeHappy', icon: 'bulb', kinds: [], spot: EVE_BOX, supply: EVE_BOX_POLE, focus: [get('worker5').home, EVE_BOX.clone(), EVE_PANEL.clone()], met: () => this.eveLit, picture: 'factory-bubble-dark-lamp', sticker: 'store' });
     add({ critter: get('worker6'), phase: 'evening', after: 'worker5', ask: 'gantryAsk', thanks: 'gantryHappy', icon: 'reverser', kinds: ['reverser'], spot: MOVE_LEVER, more: [{ icon: 'reverser', kinds: ['reverser'], spot: LIFT_LEVER }], focus: [MOVE_LEVER.clone(), LIFT_LEVER.clone(), v(GANTRY_AT.x - 5.5, EVE_Z), DROP.clone()], met: () => this.eveToys.length > 0 || this.evePassed[0] > 0, picture: 'factory-bubble-coil', sticker: 'gantry' });
@@ -983,15 +1005,80 @@ export class FactoryMap extends StoryMap {
     return a && b && !this.world.wired(a, b) ? { type: 'connect', from: a, to: b, phrase } : null;
   }
 
-  /** A lever between a pole and a motor: + and − in from the pole, a and b out to the motor. */
-  private leverWires(lever: Reverser, pole: Part, motor: Part): Hint | null {
-    return this.join(pole.terminal('a'), lever.terminal('p'), 'chainStart') ?? this.join(lever.terminal('n'), pole.terminal('b'), 'chainBack') ?? this.join(lever.terminal('a'), motor.terminal('a'), 'leverWire') ?? this.join(lever.terminal('b'), motor.terminal('b'), 'leverWire');
+  private outputs(lever: Reverser, motor: Part, axis = '') {
+    return motorPair([lever.terminal('a'), lever.terminal('b')],
+      [motor.terminal('a' + axis), motor.terminal('b' + axis)], this.world.wires);
+  }
+
+  private leverWires(lever: Reverser, pole: Part, motor: Part, axis = ''): Hint | null {
+    const pair = this.outputs(lever, motor, axis);
+    if (pair.remove >= 0) {
+      const wire = this.world.wires[pair.remove];
+      return { type: 'tapWire', wire, at: lever, problem: 'wrong', phrase: 'wrongWire', u: clearSpot(this.world, wire) };
+    }
+    return this.join(pole.terminal('a'), lever.terminal('p'), 'chainStart') ??
+      this.join(lever.terminal('n'), pole.terminal('b'), 'chainBack') ??
+      (pair.missing ? { type: 'connect', ...pair.missing, phrase: 'leverWire' } : null);
+  }
+
+  private drive(lever: Reverser, motor: Part, direction: -1 | 0 | 1, phrase: PhraseId, axis = ''): Hint | null {
+    const { reversed } = this.outputs(lever, motor, axis);
+    const pos = motorPosition(direction, reversed);
+    if (!pos || lever.pos === pos) return null;
+    return { type: 'tap', part: lever, phrase: reversed ? 'tapReverser' : phrase, local: lever.posPoint(pos) };
+  }
+
+  /** Only the belt's arrival can make a stroke useful. This also applies on replay and resume. */
+  protected readyToAsk(n: Need) {
+    const stage = n.ask === 'press2Ask' ? 1 : n.ask === 'hoistAsk' ? 3 : -1;
+    return stage < 0 || (!this.passed[stage] && this.toys.some(t => t.stage === stage && t.transfer === 1));
+  }
+
+  protected readyToGuide(n: Need) {
+    // A player may wire and raise an empty platform before the box has arrived.
+    return this.readyToAsk(n) || (n.ask === 'hoistAsk' && !this.loaded && this.hoist.end !== 'bottom');
   }
 
   /** The next step at the station being helped: its wires, then what to press, turn or hold. */
   protected extraHint(): Hint | null {
     const n = this.focused && !this.focused.done && this.isNow(this.focused) ? this.focused : this.current();
     return n ? this.stationHint(n.critter.name) : null;
+  }
+
+  /** Once wiring is complete, include the load and destination with the controls. */
+  driveView(lever: Part) {
+    const at = lever.root.position;
+    const near = (p: THREE.Vector3) => at.distanceTo(p) < 1;
+    const points = near(CART_LEVER) ? [CART_LEVER, v(CART.x - 5.5, CART.z), v(CART.x + 5.5, CART.z)]
+      : near(HOIST_LEVER) ? [HOIST_LEVER, HOIST, LORRY]
+      : near(MOVE_LEVER) || near(LIFT_LEVER) ? [MOVE_LEVER, LIFT_LEVER, v(GANTRY_AT.x - 5.5, EVE_Z - 4), DROP]
+      : [];
+    if (!points.length) return null;
+    if (this.stage.portrait) {
+      // On a phone keep the active lever's three positions distinct.
+      return [at.clone().add(v(-3.4, -5)), at.clone().add(v(3.4, 2))];
+    }
+    return points.flatMap(p => [p.clone().add(v(-2.4, -2.4)), p.clone().add(v(2.4, 1.9))]);
+  }
+
+  /** On a narrow screen the lever and its load can't both be finger-sized.
+   * After the tap show the ride. The next hint will frame its own control. */
+  rideView(part: Part) {
+    if (!(part instanceof Reverser) || !part.seated || !part.pos || !this.stage.portrait || this.transitioning) return null;
+    const near = (at: THREE.Vector3) => part.root.position.distanceTo(at) < 1;
+    if (near(CART_LEVER) && this.outputs(part, this.cart).count === 2) {
+      return [v(CART.x - 7, CART.z - 3), v(CART.x + 7, CART.z + 2)];
+    }
+    if (near(HOIST_LEVER) && this.outputs(part, this.hoist).count === 2) {
+      return [v(HOIST.x - 3, HOIST.z - 4), v(HOIST.x + 3, LINE_Z + 1)];
+    }
+    const axis = near(MOVE_LEVER) ? '1' : near(LIFT_LEVER) ? '2' : '';
+    if (axis && this.outputs(part, this.gantry, axis).count === 2) {
+      const x = GANTRY_AT.x + (axis === '2' ? this.gantry.trolleyX : 0);
+      const half = axis === '2' ? 4.5 : 7.5;
+      return [v(x - half, EVE_Z - 7), v(x + half, EVE_Z + 2.5)];
+    }
+    return null;
   }
 
   /** Show where the load went, including on a narrow screen after wiring close up. */
@@ -1001,15 +1088,27 @@ export class FactoryMap extends StoryMap {
   }
 
   /** Keep the next action legible after the narration ends, including with sound off. */
+  get stationAction(): string {
+    const n = this.focused;
+    if (n && !n.done && !this.transitioning && !n.held) {
+      if (n.ask === 'press2Ask') return this.readyToAsk(n) ? 'Держи обе кнопки' : 'Деталь едет к прессу';
+      if (n.ask === 'hoistAsk' && !this.readyToAsk(n)) return this.readyToGuide(n) ? 'Опусти подъёмник' : 'Коробка в пути';
+    }
+    return this.cartAction;
+  }
+
   get cartAction(): string {
     if (this.transitioning || this.focused?.ask !== 'cartAsk' || this.focused.done) return '';
     if (this.toys.length || this.passed[0]) return 'Заготовки на ленте';
     const lever = this.on(CART_LEVER, ['reverser']) as Reverser | undefined;
     if (!lever?.seated) return 'Поставь рычаг у рельсов';
-    const joined = ['a', 'b'].filter(key => this.world.wired(lever.terminal(key), this.cart.terminal(key))).length;
-    if (joined < 2) return joined ? 'Протяни второй провод' : 'Соедини рычаг с рельсами';
-    if (this.cart.x > 3.5) return lever.pos === -1 ? 'Тележка едет на склад' : 'Нажми оранжевую стрелку';
-    return lever.pos === 1 ? 'Тележка едет к ленте' : 'Нажми зелёную стрелку';
+    const pair = this.outputs(lever, this.cart);
+    if (pair.remove >= 0) return 'Сними лишний провод';
+    if (pair.count < 2) return pair.count ? 'Протяни второй провод' : 'Соедини рычаг с рельсами';
+    const back = this.cart.x > 3.5;
+    const want = motorPosition(back ? -1 : 1, pair.reversed);
+    if (lever.pos === want) return back ? 'Тележка едет на склад' : 'Тележка едет к ленте';
+    return want === 1 ? 'Нажми зелёную стрелку' : 'Нажми оранжевую стрелку';
   }
 
   private stationHint(name: string): Hint | null {
@@ -1022,13 +1121,14 @@ export class FactoryMap extends StoryMap {
         return at ? { type: 'tap', part: this.box, phrase: 'turnTile', local: at } : null;
       }
       case 'worker': {
+        if (this.toys.length || this.passed[0]) return null;
         const lever = this.on(CART_LEVER, ['reverser']) as Reverser | undefined;
         if (!lever) return { type: 'drag', kind: 'reverser', to: CART_LEVER.clone(), phrase: 'placeHere' };
         const h = this.leverWires(lever, pole(CART_POLE), this.cart);
         if (h) return h;
         // Forward takes it to the line; back home again when it has unloaded.
         const want = this.cart.x > 3.5 ? -1 : 1;
-        return lever.pos === want ? null : { type: 'tap', part: lever, phrase: want === 1 ? 'cartGo' : 'cartBack', local: lever.posPoint(want) };
+        return this.drive(lever, this.cart, want, want === 1 ? 'cartGo' : 'cartBack');
       }
       case 'worker2': {
         const h = this.chainHint(pole(LATHE_POLE), [this.motor]);
@@ -1041,7 +1141,7 @@ export class FactoryMap extends StoryMap {
         return null;
       }
       case 'worker3':
-        return this.chainHint(pole(PRESS_POLE), [this.press]) ?? (this.press.strokes < 3 ? { type: 'tap', part: this.press, phrase: 'twoHands', local: this.press.buttonPoint(this.press.held[0] ? 1 : 0) } : null);
+        return this.chainHint(pole(PRESS_POLE), [this.press]) ?? (!this.passed[1] ? { type: 'tap', part: this.press, phrase: 'twoHands', local: this.press.buttonPoint(0), both: this.press } : null);
       case 'worker4': {
         const p = pole(ROBOT_POLE);
         return this.join(p.terminal('a'), this.board.terminal('p'), 'chainStart') ?? this.join(this.board.terminal('n'), p.terminal('b'), 'chainBack') ?? this.join(this.robot.terminal('a'), this.board.terminal('triangle+'), 'plugShape') ?? this.join(this.robot.terminal('b'), this.board.terminal('triangle-'), 'plugShape');
@@ -1054,9 +1154,8 @@ export class FactoryMap extends StoryMap {
         // Nothing on the line to lift yet: the blanks come first, with the cart.
         if (!this.toys.length && !this.blanks && !this.needs.find((m) => m.critter.name === 'worker')?.done) return this.stationHint('worker');
         // Up with a box waiting, down again to fetch the next.
-        const waiting = this.toys.some((t) => t.stage === STATIONS.length - 1 && t.x >= HOIST.x - 0.1);
-        const want = this.hoist.end === 'top' ? -1 : waiting || this.hoist.end !== 'bottom' ? 1 : 0;
-        return want === 0 || lever.pos === want ? null : { type: 'tap', part: lever, phrase: want === 1 ? 'hoistUp' : 'hoistDown', local: lever.posPoint(want) };
+        const want = this.hoistDirection();
+        return this.drive(lever, this.hoist, want, want === 1 ? 'hoistUp' : 'hoistDown');
       }
       case 'worker5': {
         const h = this.chainHint(pole(EVE_BOX_POLE), [this.eveBox, this.evePanel]);
@@ -1065,21 +1164,18 @@ export class FactoryMap extends StoryMap {
         return at ? { type: 'tap', part: this.eveBox, phrase: 'turnTile', local: at } : null;
       }
       case 'worker6': {
+        if (this.eveToys.length || this.evePassed[0]) return null;
         const move = this.on(MOVE_LEVER, ['reverser']) as Reverser | undefined;
         const lift = this.on(LIFT_LEVER, ['reverser']) as Reverser | undefined;
         if (!move) return { type: 'drag', kind: 'reverser', to: MOVE_LEVER.clone(), phrase: 'placeHere' };
         if (!lift) return { type: 'drag', kind: 'reverser', to: LIFT_LEVER.clone(), phrase: 'placeHere' };
         const p = pole(CRANE_POLE);
         const g = this.gantry;
-        const wires =
-          this.join(p.terminal('a'), move.terminal('p'), 'chainStart') ?? this.join(move.terminal('n'), p.terminal('b'), 'chainBack') ?? this.join(move.terminal('a'), g.terminal('a1'), 'leverWire') ?? this.join(move.terminal('b'), g.terminal('b1'), 'leverWire') ??
-          this.join(p.terminal('a'), lift.terminal('p'), 'chainStart') ?? this.join(lift.terminal('n'), p.terminal('b'), 'chainBack') ?? this.join(lift.terminal('a'), g.terminal('a2'), 'leverWire') ?? this.join(lift.terminal('b'), g.terminal('b2'), 'leverWire');
+        const wires = this.leverWires(move, p, g, '1') ?? this.leverWires(lift, p, g, '2');
         if (wires) return wires;
-        // Up, over to the coil, down to take it; up, over to the line, down to leave it.
-        const lever = (l: Reverser, pos: -1 | 0 | 1, phrase: PhraseId): Hint | null => (l.pos === pos ? null : { type: 'tap', part: l, phrase, local: l.posPoint(pos) });
         const to = this.hooked ? 1 : -1;
-        if (g.end !== to) return g.high ? lever(move, to, this.hooked ? 'craneToLine' : 'craneToCoil') : lever(lift, 1, 'craneUp');
-        return g.low ? lever(lift, 1, 'craneUp') : lever(lift, -1, 'craneDown');
+        if (g.end !== to) return g.high ? this.drive(move, g, to, this.hooked ? 'craneToLine' : 'craneToCoil', '1') : this.drive(lift, g, 1, 'craneUp', '2');
+        return this.drive(lift, g, g.low ? 1 : -1, g.low ? 'craneUp' : 'craneDown', '2');
       }
       case 'worker7': {
         const h = this.chainHint(pole(TANK_POLE), [this.tank, this.booth]);
@@ -1147,6 +1243,9 @@ export class FactoryMap extends StoryMap {
     this.autoHoist();
     this.updateCart();
     this.updateLine(dt);
+    for (const n of this.needs) {
+      if (n.ask === 'press2Ask' || n.ask === 'hoistAsk') n.critter.mute = !n.done && !this.readyToAsk(n);
+    }
     this.updateLorry(dt);
     this.updateEvening(dt);
   }
@@ -1255,15 +1354,22 @@ export class FactoryMap extends StoryMap {
     this.lorry2.group.visible = this.phase !== 'day' && this.drivenOff2 < 1;
   }
 
+  private hoistDirection() {
+    if (this.toys.some(t => t.stage === 3 && t.transfer === 1)) return 1;
+    return this.hoist.end === 'bottom' ? 0 : -1;
+  }
+
   /** Once the child has lifted the first box, the driver works the hoist lever for the rest: up with a box, down for the next. */
   private autoHoist() {
     if (!this.needs.find((n) => n.critter === this.lorry)?.done) return;
     const lever = this.on(HOIST_LEVER, ['reverser']) as Reverser | undefined;
     if (!lever) return;
-    const waiting = this.toys.some((t) => t.stage === STATIONS.length - 1 && t.x >= HOIST.x - 0.1);
-    const want = this.hoist.end === 'top' ? -1 : waiting || this.hoist.end !== 'bottom' ? 1 : 0;
-    if (lever.pos !== want) {
-      lever.pos = want;
+    const want = this.hoistDirection();
+    const pair = this.outputs(lever, this.hoist);
+    if (pair.count !== 2) return;
+    const pos = motorPosition(want, pair.reversed);
+    if (lever.pos !== pos) {
+      lever.pos = pos;
       lever.closed = want !== 0;
       this.world.markDirty();
     }
@@ -1298,22 +1404,28 @@ export class FactoryMap extends StoryMap {
     this.strokesSeen = this.press.strokes;
     // Once the child has shown the press how, its worker keeps working it for every blank that comes.
     const pressDone = !!this.needs.find((n) => n.critter.name === 'worker3')?.done;
-    const waitingAtPress = this.toys.some((t) => t.stage === 1 && t.x >= PRESS.x - 0.1);
-    if (pressDone && this.press.held[0] !== waitingAtPress) {
+    const waitingAtPress = this.toys.some((t) => t.stage === 1 && t.transfer === 1);
+    if (pressDone && this.press.held.some(held => held !== waitingAtPress)) {
       this.press.held.fill(waitingAtPress);
       this.world.markDirty();
     }
-    const top = this.hoist.end === 'top';
-    const lifted = top && !this.hoistWasTop;
-    this.hoistWasTop = top;
+    const lifted = this.hoist.end === 'top';
     const works = [() => this.lathe.speed === 'ok', () => pressed, () => Math.abs(this.robot.state.level) > 0.15, () => lifted];
     const order = [...this.toys].sort((a, b) => b.x - a.x);
     let ahead = Infinity;
     for (const t of order) {
       const next = STATIONS[t.stage] ?? Infinity;
       const goal = Math.min(next, ahead - 1.2);
-      if (t.x < goal) t.x = Math.min(goal, t.x + dt * 2);
-      if (t.x >= next - 0.01 && t.stage < STATIONS.length && works[t.stage]?.()) {
+      // A stamped bear returns along the same rollers before the queue advances.
+      if (t.stage === 2 && t.transfer) t.transfer = Math.max(0, t.transfer - dt * 1.5);
+      else if (t.x < goal) t.x = Math.min(goal, t.x + dt * 2);
+      const arrived = t.x >= next - 0.01;
+      const side = t.stage === 1 || t.stage === 3;
+      if (arrived && side && t.transfer !== 1) {
+        const open = t.stage === 1 || this.hoist.end === 'bottom';
+        t.transfer = THREE.MathUtils.clamp((t.transfer ?? 0) + (open ? 1 : -1) * dt * 1.5, 0, 1);
+      }
+      if (arrived && (!side || t.transfer === 1) && works[t.stage]?.()) {
         this.passed[t.stage]++;
         t.stage++;
         dressToy(t.m, (['turned', 'stamped', 'painted', 'boxed'] as const)[t.stage - 1]);
@@ -1325,8 +1437,18 @@ export class FactoryMap extends StoryMap {
           t.m.removeFromParent();
         }
       }
-      t.m.position.x = t.x;
-      t.m.position.y = 0.75;
+      const pos = t.m.position;
+      pos.set(t.x, t.stage ? 0.8 : 0.5, LINE_Z);
+      if (t.transfer && t.stage < STATIONS.length) {
+        const u = THREE.MathUtils.smoothstep(t.transfer, 0, 1);
+        if (t.stage === 3) {
+          const floor = this.hoist.cabinFloor();
+          pos.lerp(floor.setY(floor.y + 0.3), u);
+        } else {
+          pos.z = THREE.MathUtils.lerp(LINE_Z, PRESS.z - 0.35 * MACHINE_SCALE, u);
+          pos.y += THREE.MathUtils.smoothstep(u, 0.7, 1) * ((PLATE_TOP + 0.3) * MACHINE_SCALE - 0.5);
+        }
+      }
       ahead = t.x;
     }
     this.toys = this.toys.filter((t) => t.stage < STATIONS.length);

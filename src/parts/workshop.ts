@@ -290,6 +290,42 @@ export class Reverser extends Part {
     return [sw('f1', 'p', 'a', this.pos === 1), sw('f2', 'n', 'b', this.pos === 1), sw('r1', 'p', 'b', this.pos === -1), sw('r2', 'n', 'a', this.pos === -1)];
   }
 
+  private axisSigns?: THREE.Group;
+  /** The painted lid stays intact. Cover its two triangles with the actual motion indicators. */
+  showAxis(vertical: boolean, reversed: boolean) {
+    if (!this.axisSigns) {
+      this.axisSigns = new THREE.Group();
+      this.body.add(this.axisSigns);
+      for (const dir of [-1, 1] as const) {
+        const key = new THREE.Group();
+        key.position.copy(this.posPoint(dir));
+        key.rotation.x = -Math.atan2(1, 0.78);
+        const triangle = new THREE.Shape();
+        triangle.moveTo(0.13, 0);
+        triangle.lineTo(-0.08, 0.115);
+        triangle.lineTo(-0.08, -0.115);
+        triangle.closePath();
+        const face = (geo: THREE.BufferGeometry, color: string, order: number) => {
+          const m = mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false }), false);
+          m.renderOrder = order;
+          m.userData.noAO = true;
+          m.raycast = () => {};
+          key.add(m);
+        };
+        face(new THREE.CircleGeometry(0.217, 24), '#26384a', 32);
+        face(new THREE.CircleGeometry(0.19, 24), dir > 0 ? '#159864' : '#e76919', 33);
+        face(new THREE.ShapeGeometry(triangle), '#ffffff', 34);
+        this.axisSigns.add(key);
+      }
+    }
+    this.axisSigns.visible = vertical || reversed;
+    for (const [i, key] of this.axisSigns.children.entries()) {
+      const dir = i ? 1 : -1;
+      key.rotation.z = (vertical ? Math.PI / 2 : 0) + (reversed === (dir > 0) ? Math.PI : 0);
+      key.scale.setScalar(this.pos === dir ? 1.12 : 1);
+    }
+  }
+
   /** Part-local point of the arrow for a position (for the hand of a hint). */
   posPoint(pos: -1 | 0 | 1): THREE.Vector3 {
     return new THREE.Vector3(pos * 0.5, PLATE_TOP + 0.4, 0.3);
@@ -803,8 +839,8 @@ export class Gantry extends Part {
 
   constructor() {
     super();
-    const plate = basePlate(2.4, 1.4);
-    plate.position.set(-GANTRY.half - 1.6, 0, 1.2);
+    const plate = basePlate(4.5, 1.6);
+    plate.position.set(-GANTRY.half - 1.9, 0, 1.2);
     const yellow = mat('#f2c230', 0.55, 0.2);
     const frame = new THREE.Group();
     for (const x of [-GANTRY.half, GANTRY.half]) {
@@ -816,7 +852,7 @@ export class Gantry extends Part {
     beam.position.y = GANTRY.beamY + 0.35;
     frame.add(beam);
     const box = mesh(new THREE.BoxGeometry(1.4, 0.9, 0.7), mat('#2f8f8c', 0.45, 0.3));
-    box.position.set(-GANTRY.half - 1.6, PLATE_TOP + 0.45, 0.95);
+    box.position.set(-GANTRY.half - 1.9, PLATE_TOP + 0.45, 0.95);
     const car = mesh(new THREE.BoxGeometry(1.3, 0.55, 1.2), mat('#2b3242', 0.4, 0.4));
     this.trolley.add(car);
     // Just under the beam (Codex's frame: its underside at 5.8).
@@ -828,10 +864,10 @@ export class Gantry extends Part {
     this.body.add(plate, frame, box, this.trolley, this.cable, this.hook);
     sculpt(this, 'gantry-crane', { width: GANTRY.half * 2 + 1 }, new THREE.Vector3(0, 0, 0), [frame]);
     // The two pairs of posts on the control box: the trolley's (left) and the hook's (right).
-    this.addTerminal('a1', 'none', -GANTRY.half - 2.3, 1.55);
-    this.addTerminal('b1', 'none', -GANTRY.half - 1.9, 1.55);
-    this.addTerminal('a2', 'none', -GANTRY.half - 1.3, 1.55);
-    this.addTerminal('b2', 'none', -GANTRY.half - 0.9, 1.55);
+    this.addTerminal('a1', 'none', -GANTRY.half - 3.65, 1.55);
+    this.addTerminal('b1', 'none', -GANTRY.half - 2.65, 1.55);
+    this.addTerminal('a2', 'none', -GANTRY.half - 1.15, 1.55);
+    this.addTerminal('b2', 'none', -GANTRY.half - 0.15, 1.55);
     this.pickable(plate, box);
   }
 

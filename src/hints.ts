@@ -18,7 +18,7 @@ export type Problem = 'short' | 'reversed' | 'bypass' | 'useSwitch' | 'beside' |
 export type Hint =
   | { type: 'connect'; from: Terminal; to: Terminal; phrase: PhraseId }
   /** Press this part (a switch, a button, one button of the panel at `local`). */
-  | { type: 'tap'; part: Part; phrase: PhraseId; local?: THREE.Vector3 }
+  | { type: 'tap'; part: Part; phrase: PhraseId; local?: THREE.Vector3; both?: SafetyPress }
   /** The battery is too weak for everything wired to it. */
   | { type: 'weak'; part: Part; phrase: PhraseId }
   /** Tap this wire. A null problem is a suggestion during the repair game. */
@@ -32,7 +32,7 @@ export function hintKey(h: Hint | null): string {
     case 'connect':
       return `c:${h.from.id}>${h.to.id}`;
     case 'tap':
-      return `t:${h.part.id}:${h.local?.x ?? ''}:${h.local?.z ?? ''}`;
+      return `t:${h.part.id}:${h.phrase}:${h.local?.x ?? ''}:${h.local?.z ?? ''}`;
     case 'weak':
       return `k:${h.part.id}`;
     case 'tapWire':
@@ -227,7 +227,7 @@ function switchHint(world: World): Hint | null {
     if (sw instanceof SafetyPress) {
       if (idle.includes(sw) && world.wiresAt(sw.terminal('a')).length && world.wiresAt(sw.terminal('b')).length) {
         const r = world.trial((e) => (e.id.startsWith(`${sw.id}#`) ? { ...e, closed: true } : e));
-        if (!r.shorted.size && activeAt(sw.kind, r.elements.get(sw.id)?.level ?? 0)) return { type: 'tap', part: sw, phrase: 'twoHands', local: sw.buttonPoint(sw.held[0] ? 1 : 0) };
+        if (!r.shorted.size && activeAt(sw.kind, r.elements.get(sw.id)?.level ?? 0)) return { type: 'tap', part: sw, phrase: 'twoHands', local: sw.buttonPoint(0), both: sw };
       }
       continue;
     }

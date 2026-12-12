@@ -321,8 +321,20 @@ export abstract class StoryMap {
     return null;
   }
 
+  protected readyToAsk(_n: Need) { return true; }
+  protected readyToGuide(n: Need) { return this.readyToAsk(n); }
+  private pendingAsk?: Need;
+
+  get missionIcon() {
+    if (this.pest?.target || this.transitioning) return null;
+    const n = this.helping() ?? (this.invitation && this.needs.find(m => m.critter === this.invitation && !m.done && this.isNow(m)));
+    return n && (slots(n).find(s => s.kinds.length && !s.ready) ?? n).icon;
+  }
+
   /** A character asks: its own sound first if it is an animal, then the words. */
   private askOut(n: Need) {
+    this.pendingAsk = this.readyToAsk(n) ? undefined : n;
+    if (this.pendingAsk) return;
     const cry = this.cryOf(n.critter.name.replace(/\d+$/, ''));
     if (cry) this.hooks.say(cry, n.ask);
     else this.hooks.say(n.ask);
@@ -457,6 +469,11 @@ export abstract class StoryMap {
       need.critter.hop = 1;
     }
     this.replay();
+  }
+
+  introduce() {
+    if (this.focused) this.askOut(this.focused);
+    else this.hooks.say(this.intro);
   }
 
   /** The "repeat" button: who needs help now, and a look at them. */
@@ -923,6 +940,7 @@ export abstract class StoryMap {
     c.taps = this.time - (c.lastTap ?? -9) < 3 ? (c.taps ?? 0) + 1 : 1;
     c.lastTap = this.time;
     const need = this.needs.find((n) => n.critter === c && this.isNow(n)) ?? [...this.needs].reverse().find((n) => n.critter === c && n.done);
+    if (hit.object === c.bubble && need && !need.done) c.taps = 1;
     if (c.taps > 1 || !need) {
       const noise = this.voiceOf(c.name.replace(/\d+$/, ''));
       if (noise) this.hooks.say(noise);
@@ -963,7 +981,7 @@ export abstract class StoryMap {
     };
     // Only about the one being helped (the child picks whom): its parts, then its wires.
     const first = this.helping();
-    if (!first) return null;
+    if (!first || !this.readyToGuide(first)) return null;
     return drag(first) ?? this.extraHint(trayLeft) ?? this.firstWire(first) ?? (this.ownHints ? null : this.about(first, sandboxHint(this.world)));
   }
 
@@ -1050,6 +1068,11 @@ export abstract class StoryMap {
     for (const c of this.critters.values()) this.animateCritter(c, dt);
     this.life.update(dt, this.night, this.stage.camera.position);
     this.advanceHandoff();
+    const pending = this.pendingAsk;
+    if (pending) {
+      if (pending.done || this.helping() !== pending) this.pendingAsk = undefined;
+      else if (this.readyToAsk(pending) && this.stage.settled && this.stage.inView(pending.spot)) this.askOut(pending);
+    }
     this.pest?.update(dt, this.time);
     this.afterAnimate(dt);
     for (const s of this.sprites) s.visible = s.material.opacity > 0.01;
@@ -1114,7 +1137,8 @@ export abstract class StoryMap {
     mat.opacity = THREE.MathUtils.damp(mat.opacity, show, 6, dt);
     const at = c.group.position;
     c.bubble.position.set(at.x, (c.base ?? 0) + c.height + 1.2 + Math.sin(this.time * 2.5 + c.home.z) * 0.08, at.z);
-    c.bubble.scale.set(1.7, 1.5, 1).multiplyScalar(1 + Math.max(0, Math.sin(this.time * 4)) * 0.06 * show);
+    const pulse = Math.max(0, 1 - (this.time - (c.lastTap ?? -9)) * 2.2);
+    c.bubble.scale.set(1.7, 1.5, 1).multiplyScalar(1 + Math.sin(pulse * Math.PI) * 0.26 + Math.max(0, Math.sin(this.time * 4)) * 0.06 * show);
     for (const h of c.hearts) {
       if (h.userData.t >= 1) {
         h.material.opacity = 0;

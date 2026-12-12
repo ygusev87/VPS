@@ -79,6 +79,7 @@ export interface HudHooks {
 
 export class Hud {
   private root = document.getElementById('hud')!;
+  private mapSheet!: HTMLElement;
   private sidebar!: HTMLElement;
   private mission!: HTMLElement;
   private lessons!: HTMLElement;
@@ -86,6 +87,7 @@ export class Hud {
   private hints!: HTMLElement;
   private trail!: SVGPathElement;
   private hand!: HTMLElement;
+  private otherHand!: HTMLElement;
   private hintPart!: HTMLImageElement;
   private haloA!: HTMLElement;
   private haloB!: HTMLElement;
@@ -215,6 +217,10 @@ export class Hud {
     this.hints = r.querySelector('.hints')!;
     this.trail = r.querySelector('.trail path')!;
     this.hand = r.querySelector('.hand')!;
+    this.otherHand = this.hand.cloneNode(true) as HTMLElement;
+    this.otherHand.classList.replace('hand', 'second-hand');
+    this.otherHand.style.display = 'none';
+    this.hand.after(this.otherHand);
     this.hintPart = r.querySelector('.hint-part')!;
     this.haloA = r.querySelector('.halo.a')!;
     this.haloB = r.querySelector('.halo.b')!;
@@ -262,7 +268,7 @@ export class Hud {
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') { restart.hidden = true; closeTools(); }
     });
-    const maps = r.querySelector<HTMLElement>('.map-sheet')!;
+    const maps = this.mapSheet = r.querySelector<HTMLElement>('.map-sheet')!;
     r.querySelector('[data-v="map"]')!.addEventListener('click', () => {
       maps.hidden = false;
       this.hooks.onPickMap?.('open');
@@ -350,7 +356,9 @@ export class Hud {
     this.mission.classList.remove('is-hidden');
     this.mission.querySelector('h3')!.textContent = title;
     this.mission.querySelector('p')!.textContent = sub;
-    if (icon) this.mission.querySelector('img')!.src = icon;
+    const img = this.mission.querySelector('img')!;
+    img.hidden = !icon;
+    if (icon) img.src = icon;
   }
 
   setNeat(on: boolean) {
@@ -442,6 +450,7 @@ export class Hud {
   setLevel(level: Level, done: Set<string>) {
     this.level = level;
     const img = this.mission.querySelector('img')!;
+    img.hidden = false;
     img.src = thumb(level.icon, true);
     this.mission.querySelector('h3')!.textContent = level.task;
     const i = LEVELS.indexOf(level);
@@ -517,6 +526,10 @@ export class Hud {
     return window.matchMedia('(orientation: landscape)').matches;
   }
 
+  get choosingMap() {
+    return !this.mapSheet.hidden;
+  }
+
   /** Re-measure panels and tell the stage the free area (also after an iPad turn). */
   layout() {
     const side = this.sidebar.getBoundingClientRect();
@@ -527,7 +540,7 @@ export class Hud {
     const low = this.docked && shown ? Math.min(bar.top, side.top) : bar.top;
     this.stage.setInsets({
       left: this.docked || !shown ? 12 : side.right,
-      top: brand.bottom + 8,
+      top: Math.max(brand.bottom, this.docked ? 0 : this.mission.getBoundingClientRect().bottom) + 8,
       bottom: Math.max(16, window.innerHeight - low + 8),
       right: 12,
     });
@@ -650,7 +663,7 @@ export class Hud {
         if (h.problem) this.badge.innerHTML = h.problem === 'short' ? ICON.shortBadge : h.problem === 'reversed' ? ICON.swapBadge : ICON.bypassBadge;
         break;
       case 'drag': {
-        if (this.level.id === 'factory' && !h.part) {
+        if (this.level !== FREE_PLAY && !h.part) {
           this.hintPart.src = thumb(h.kind);
           this.hintPart.hidden = false;
         }
@@ -674,6 +687,7 @@ export class Hud {
     const pulse = visible && h?.type === 'drag' && !h.part ? this.groupOf(h.kind)?.id : undefined;
     this.sidebar.querySelectorAll<HTMLElement>('.group').forEach((c) => c.querySelector('.part-btn')!.classList.toggle('is-pulse', c.dataset.group === pulse));
     this.hints.classList.toggle('is-pointing', !!point);
+    this.otherHand.style.display = 'none';
     if (point) {
       this.haloA.classList.remove('is-red', 'is-weak');
       this.haloA.style.display = '';
@@ -697,6 +711,22 @@ export class Hud {
     place(this.haloA, h.type === 'drag' ? undefined : A);
     place(this.haloB, h.type === 'drag' ? undefined : B);
     this.trail.classList.toggle('is-red', red);
+    if (h.type === 'tap' && h.both) {
+      this.trail.setAttribute('d', '');
+      this.badge.style.display = 'none';
+      const right = this.stage.project(h.part.root.localToWorld(h.both.buttonPoint(1)));
+      place(this.haloB, right);
+      // Hold for most of the cycle. Both fingers land together, never a drag between buttons.
+      const lift = Math.max(0, Math.cos(this.hintT * 3.8));
+      this.otherHand.style.display = '';
+      for (const [i, hand] of [this.hand, this.otherHand].entries()) {
+        const p = i ? right : A;
+        const dir = i ? 1 : -1;
+        hand.style.opacity = h.both.held[i] ? '0' : '1';
+        hand.style.transform = `translate(${p.x + dir * 5}px, ${p.y + 5 - lift * 12}px) scale(${dir * (0.9 + lift * 0.1)}, ${0.9 + lift * 0.1}) rotate(-12deg)`;
+      }
+      return;
+    }
 
     const bend = (P: { x: number; y: number }, Q: { x: number; y: number }) => ({
       x: (P.x + Q.x) / 2,
@@ -850,12 +880,19 @@ export class Hud {
     this.doneCard = null;
   }
 
-  showNext(show: boolean) {
+  showNext(show: boolean, icon?: PartKind) {
     if (show && !this.nextBtn) {
       const b = document.createElement('button');
       b.className = 'next';
       b.setAttribute('aria-label', 'Дальше');
       b.innerHTML = `<span>Дальше</span>${ICON.next}`;
+      if (icon) {
+        const image = document.createElement('img');
+        image.src = thumb(icon);
+        image.alt = '';
+        b.prepend(image);
+        b.setAttribute('aria-label', 'Дальше — вентилятор');
+      }
       b.addEventListener('click', () => this.hooks.onNext());
       this.root.appendChild(b);
       this.nextBtn = b;

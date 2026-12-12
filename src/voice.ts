@@ -591,7 +591,9 @@ export class Voice {
     // An animal's own sound (a recorded moo), not words.
     if (sound && !sound.cue) return void this.cry(id);
     const now = performance.now();
-    if (this.last && this.last.id === id && now - this.last.at < cooldown) return;
+    // The press operator's arrival line already contains the full two-hand instruction.
+    if (this.last && now - this.last.at < cooldown &&
+        (this.last.id === id || (id === 'twoHands' && this.last.id === 'press2Ask'))) return;
     // A line that goes with a sound (the mouse squeaks, the crow caws) is said at once — words first, never held
     // up — and the sound follows when the recorded line ends (see words).
     this.words(id);

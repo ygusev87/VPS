@@ -185,11 +185,29 @@ export class Pest {
     // The stretch of wire farthest from any part: she goes for the wire, not for a part.
     const clear = (q: THREE.Vector3) => Math.min(...this.world.parts.map((p) => p.root.position.distanceTo(q) - p.radius));
     const at = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75].map((u) => wire.pointAt(u)).reduce((a, b) => (clear(b) > clear(a) ? b : a));
+    at.y = 0;
     if (!this.readable(at)) return false;
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * Math.PI * 2;
+    // A clear patch of grass can still be hidden behind a tall fan. Check the
+    // approach as well as the landing point, from this camera. Keep the search
+    // local to the chosen wire and bounded, even on a crowded farm.
+    const nearby = this.world.parts.filter(p => p.root.position.distanceTo(at) < 6 + p.radius);
+    const obstacles = nearby.flatMap(p => p.pickables);
+    const clearPath = (land: THREE.Vector3) => {
+      const q = new THREE.Vector3();
+      for (let step = 0; step <= 5; step++) {
+        q.lerpVectors(land, at, step * 0.16);
+        if (nearby.some(p => Math.hypot(q.x - p.root.position.x, q.z - p.root.position.z) < p.radius + 0.32)) return false;
+        const { x, y } = this.stage.project(q.setY(0.3));
+        const edge = this.stage.pixelsPerUnit(q) * 0.32;
+        if ([0, -edge, edge].some(dx => this.stage.raycast(x + dx, y, obstacles).length)) return false;
+      }
+      return true;
+    };
+    const offset = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 12; i++) {
+      const a = offset + i * Math.PI / 6;
       const land = at.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6));
-      if (!this.readable(land) || clear(land) < 0.4) continue;
+      if (!this.readable(land) || !clearPath(land)) continue;
       this.wire = wire;
       this.at.copy(at).setY(0);
       this.to.copy(land).setY(0);
