@@ -28,9 +28,10 @@ function offline(): Plugin {
       };
       walk(outDir);
       const list = files.filter((f) => f !== 'sw.js' && !f.endsWith('.map')).sort();
-      const hash = createHash('sha256');
+      const template = readFileSync('scripts/sw-template.js', 'utf8');
+      const hash = createHash('sha256').update(template);
       for (const f of list) hash.update(f).update(readFileSync(join(outDir, f)));
-      const sw = readFileSync('scripts/sw-template.js', 'utf8')
+      const sw = template
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__FILES__', JSON.stringify(list));
       writeFileSync(join(outDir, 'sw.js'), sw);
@@ -56,6 +57,7 @@ export default defineConfig({
   base: './',
   define: {
     __BUILD__: JSON.stringify(buildLabel()),
+    __MODELS__: JSON.stringify(readdirSync('public/models').filter(f => f.endsWith('.glb')).map(f => f.slice(0, -4))),
     __RECORDINGS__: JSON.stringify(readdirSync('public/voice').filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4))),
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },

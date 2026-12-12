@@ -200,6 +200,7 @@ export class Hud {
               </button>`,
             ).join('')}
           </div>
+          <p class="offline-status" hidden role="status"></p>
         </div>
       </section>
       <canvas class="fx"></canvas>

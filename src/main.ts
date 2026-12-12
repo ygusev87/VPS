@@ -34,6 +34,7 @@ import { PerfMeter } from './perf';
 import { releaseScene } from './scene-resources';
 import { Stage } from './stage';
 import { loadProgress, saveProgress } from './storage';
+import { monitorOffline } from './offline';
 import { experiment, lightTable, repairHint, sameLinks, type Output, type Table } from './experiment';
 import { renderThumbs, thumb } from './thumbs';
 import { drawTraces } from './traces';
@@ -1469,8 +1470,8 @@ requestAnimationFrame((t) => {
 
 // Offline: the published game saves itself on the device (see scripts/sw-template.js).
 // Not in dev, and not in the claude.ai preview build, which cannot host a worker.
-if (import.meta.env.PROD && !import.meta.env.VITE_MODELS_AS_JS && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+if (import.meta.env.PROD && !import.meta.env.VITE_MODELS_AS_JS) {
+  monitorOffline(hudRoot().querySelector('.offline-status')!);
 }
 
 // Debug/test handle (used by the Playwright smoke tests).

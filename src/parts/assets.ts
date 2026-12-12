@@ -10,6 +10,9 @@ const cache = new Map<string, THREE.Object3D>();
 /** Animation clips of rigged models (the farm's walking fox). */
 const clipCache = new Map<string, THREE.AnimationClip[]>();
 
+// Optional models with procedural fallbacks need no speculative network requests.
+// Dev fixtures may supply extra files at arbitrary paths outside public/models.
+const shipped = import.meta.env.PROD && !import.meta.env.VITE_MODELS_AS_JS ? new Set(__MODELS__) : null;
 const pending = new Map<string, Promise<void>>();
 
 export async function loadModels(names: string[]): Promise<void> {
@@ -18,7 +21,7 @@ export async function loadModels(names: string[]): Promise<void> {
   if (!import.meta.env.VITE_MODELS_AS_JS) loader.setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(
     names.map(async (name) => {
-      if (cache.has(name)) return;
+      if (cache.has(name) || (shipped && !shipped.has(name))) return;
       const loading = pending.get(name);
       if (loading) return loading;
       const load = async () => {

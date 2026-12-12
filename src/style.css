@@ -1594,6 +1594,13 @@ body.on-map .mach-btn {
   text-transform: uppercase;
   color: var(--navy);
 }
+.offline-status {
+  text-align: center;
+  font-weight: 600;
+  color: var(--navy);
+  font-size: 14px;
+  margin: 14px 0 0;
+}
 .map-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
