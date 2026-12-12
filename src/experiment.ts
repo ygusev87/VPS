@@ -7,6 +7,50 @@ import type { Wire } from './wires';
 import type { Part } from './parts/base';
 
 export type Table = Pick<Invention, 'parts' | 'wires'>;
+export type Supply = 'battery' | 'dynamo';
+
+/** Same lamp and framing. The hand generator needs no switch. */
+export function powerTable(source: Supply, portrait: boolean): Table {
+  const lamp = { kind: 'bulb' as const, x: portrait ? 0 : 1.85, z: portrait ? -2.45 : -0.65 };
+  const supply = { kind: source, x: portrait ? 0 : -1.85, z: portrait ? 2.25 : -0.65 };
+  const parts: Table['parts'] = [supply, lamp];
+  // Avoid crossing the switch with the live lead on narrow screens.
+  const wires: Table['wires'] = [{ a: [0, 'a'], b: [1, portrait ? 'a' : 'b'] }];
+  if (source === 'battery') {
+    parts.push({ kind: 'switch', x: portrait ? -0.35 : 0, z: portrait ? -0.1 : 1.85 });
+    if (portrait) wires[0].route = [[1.55, 1.9], [1.55, -1.9]];
+    wires.push({ a: [1, portrait ? 'b' : 'a'], b: [2, 'a'] }, { a: [2, 'b'], b: [0, 'b'] });
+  } else wires.push({ a: [1, portrait ? 'b' : 'a'], b: [0, 'b'] });
+  return { parts, wires };
+}
+
+export class PowerStudy {
+  readonly seen = new Set<Supply>();
+  private litFor = 0;
+  private winding = false;
+
+  constructor(readonly source: Supply, previous?: PowerStudy) {
+    if (previous) for (const kind of previous.seen) this.seen.add(kind);
+  }
+
+  get phrase(): PhraseId { return this.source === 'battery' ? 'tapSwitch' : 'crank'; }
+
+  get title() {
+    if (this.source === 'battery') return this.litFor ? 'Светит без рук!' : 'Нажми на выключатель';
+    return this.litFor ? 'А если отпустить ручку?' : this.seen.has('dynamo') ? 'Без вращения свет гаснет' : 'Покрути красную ручку';
+  }
+
+  // Count the generator only after a visible glow and a real coast to rest.
+  step(dt: number, lit: boolean, stopped: boolean) {
+    this.litFor = lit ? this.litFor + dt : 0;
+    if (this.seen.has(this.source)) return false;
+    if (this.litFor >= 0.35) this.winding = true;
+    if (!this.winding || (this.source === 'dynamo' && (lit || !stopped))) return false;
+    this.seen.add(this.source);
+    return true;
+  }
+}
+
 export type Output = 'ferris' | 'bell';
 type End = Table['wires'][number]['a'];
 

@@ -234,6 +234,18 @@ export class Pipe extends Part {
   private tube = new THREE.Group();
   private paint: THREE.Mesh;
   private fill = 0;
+  private direction = 1;
+  private upstream?: Pipe;
+
+  feedFrom(previous: Pipe | undefined, forward: boolean) {
+    const direction = forward ? 1 : -1;
+    if (direction !== this.direction || previous !== this.upstream) this.fill = 0;
+    this.direction = direction;
+    this.upstream = previous;
+    this.flowing = true;
+  }
+
+  get filled() { return this.flowing && this.fill >= 1; }
 
   constructor() {
     super();
@@ -279,8 +291,11 @@ export class Pipe extends Part {
 
   protected animate(dt: number) {
     this.tube.rotation.y = damp(this.tube.rotation.y, this.aim === 0 ? 0 : -Math.PI / 2, 12, dt);
-    this.fill = damp(this.fill, this.flowing ? 1 : 0, 2.5, dt);
+    const ready = this.flowing && (!this.upstream || this.upstream.filled);
+    this.fill = THREE.MathUtils.clamp(this.fill + (ready ? 4 : -8) * dt, 0, 1);
     this.paint.scale.y = Math.max(0.001, this.fill);
+    this.paint.position.x = this.direction * (this.fill - 1);
+    if (!this.flowing) this.upstream = undefined;
   }
 }
 
@@ -578,17 +593,20 @@ export function runPipes(parts: Part[]) {
   for (const tank of parts) {
     if (!(tank instanceof PaintTank) || !tank.pumping) continue;
     let at = tank.outlet();
+    let previous: Pipe | undefined;
     for (let step = 0; step < 24; step++) {
-      const booth = booths.find((b) => b.inlet().distanceTo(at) < 0.5);
+      const booth = booths.find((b) => !b.ownFeed && b.inlet().distanceTo(at) < 0.5);
       if (booth) {
-        booth.fed = true;
+        booth.fed ||= !previous || previous.filled;
         break;
       }
       const next = pipes.find((p) => !p.flowing && p.ends().some((e) => e.distanceTo(at) < 0.5));
       if (!next) break;
-      next.flowing = true;
       const [e0, e1] = next.ends();
-      at = e0.distanceTo(at) < e1.distanceTo(at) ? e1 : e0;
+      const forward = e0.distanceTo(at) < e1.distanceTo(at);
+      next.feedFrom(previous, forward);
+      previous = next;
+      at = forward ? e1 : e0;
     }
   }
 }

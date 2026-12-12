@@ -40,6 +40,12 @@ export class WireBox extends Part {
   readonly pipes: boolean;
   /** Paint is running through the joined pipes now (set by the map, from the tank's pump). */
   flowing = false;
+  private reach: ReturnType<typeof flow>;
+  private pumpTime = 0;
+
+  get paintAtExit() {
+    return this.pipes && this.flowing && this.closed && this.pumpTime >= (this.reach.distance[this.grid.out.cell] + 1) * 0.13;
+  }
   private tiles: THREE.Group[] = [];
   private strips: THREE.MeshStandardMaterial[] = [];
   private shown: number[] = [];
@@ -86,7 +92,8 @@ export class WireBox extends Part {
       this.addTerminal('b', 'none', half.x + 0.5, -half.z + (outRow + 0.5) * TILE);
     }
     this.pickable(plate, door, ...(body ? [body] : [tray]), ...this.tiles);
-    this.closed = flow(this.grid).done;
+    this.reach = flow(this.grid);
+    this.closed = this.reach.done;
   }
 
   elements(): CircuitElement[] {
@@ -149,16 +156,19 @@ export class WireBox extends Part {
     const i = point ? this.cellOf(point) : -1;
     if (i < 0) return false;
     this.grid = turn(this.grid, i);
+    this.pumpTime = 0;
     const was = this.closed;
-    this.closed = flow(this.grid).done;
+    this.reach = flow(this.grid);
+    this.closed = this.reach.done;
     this.sounds.push({ kind: 'tick' });
     if (this.closed && !was) this.sounds.push({ kind: 'ding' });
     return true;
   }
 
   protected animate(dt: number) {
-    const { lit } = flow(this.grid);
+    const { lit, distance } = this.reach;
     const live = this.pipes ? this.flowing : Math.abs(this.state.current) > 0.01;
+    this.pumpTime = live ? this.pumpTime + dt : 0;
     this.grid.tiles.forEach((t, i) => {
       // Turn smoothly the shortest way round to the tile's new quarter.
       const target = -t.turns * (Math.PI / 2);
@@ -167,7 +177,13 @@ export class WireBox extends Part {
       while (cur - target > Math.PI) cur -= Math.PI * 2;
       this.tiles[i].rotation.y = damp(cur, target, 14, dt);
       // The joined pieces shine; with current through them they glow.
-      this.strips[i].emissiveIntensity = damp(this.strips[i].emissiveIntensity, lit[i] ? (live ? 1.6 + Math.sin(this.time * 6 + i) * 0.3 : 0.35) : 0, 8, dt);
+      // The pulse follows the shortest connected route, including turns and forks.
+      const arrival = this.pumpTime - distance[i] * (this.pipes ? 0.13 : 0.07);
+      const filling = live && arrival >= 0;
+      const pulse = Math.max(0, Math.cos(arrival * 6)) ** 3;
+      const targetLight = !lit[i] ? 0 : filling ? 1.1 + pulse * 1.8 : 0.35;
+      const strip = this.strips[i];
+      strip.emissiveIntensity = damp(strip.emissiveIntensity, targetLight, 15, dt);
     });
     this.lamp.emissiveIntensity = damp(this.lamp.emissiveIntensity, this.closed ? 2.5 : 0, 8, dt);
   }

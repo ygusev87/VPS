@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { solveCircuit, type CircuitElement } from './circuit/solver';
-import { LightStudy, lightTable, replayable, sameLinks, type Table } from './experiment';
+import { powerTable, PowerStudy, LightStudy, lightTable, replayable, sameLinks, type Table } from './experiment';
 
 for (const output of ['bell', 'ferris'] as const) {
   it(`powers the ${output} from the sensor loop independently of the lamp`, () => {
@@ -81,4 +81,34 @@ it('manual replay answers immediately without repeating the same question automa
   guide.step(0.1, true, true, true);
   expect(guide.repeat()).toBe('studyStop');
   expect(guide.step(1, true, true, true)).toBeNull();
+});
+
+it('compares a switched battery and the coasting dynamo on the same lamp', () => {
+  for (const portrait of [false, true]) {
+    const lamp = (hand: boolean, on: boolean) => {
+      const table = powerTable(hand ? 'dynamo' : 'battery', portrait);
+      const parts: CircuitElement[] = [
+        { kind: 'battery', id: 'source', emf: hand && !on ? 0 : 3, a: '0a', b: '0b' },
+        { kind: 'bulb', id: 'lamp', a: '1a', b: '1b' },
+      ];
+      if (!hand) parts.push({ kind: 'switch', id: 'arm', closed: on, a: '2a', b: '2b' });
+      for (const w of table.wires) parts.push({ kind: 'wire', id: 'w' + parts.length, a: w.a.join(''), b: w.b.join('') });
+      const result = solveCircuit(parts);
+      expect(result.shorted.size).toBe(0);
+      return result.elements.get('lamp')!.level > 0.12;
+    };
+    for (const hand of [true, false]) {
+      expect(lamp(hand, false)).toBe(false);
+      expect(lamp(hand, true)).toBe(true);
+    }
+  }
+  const first = new PowerStudy('battery');
+  expect(first.step(0.4, true, false)).toBe(true);
+  const next = new PowerStudy('dynamo', first);
+  expect(next.step(1, false, true)).toBe(false);
+  expect(next.step(0.5, true, false)).toBe(false);
+  expect(next.step(0.2, false, false)).toBe(false);
+  expect(next.step(0.2, false, true)).toBe(true);
+  expect(next.step(1, false, true)).toBe(false);
+  expect(next.seen.size).toBe(2);
 });

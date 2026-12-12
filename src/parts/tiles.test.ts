@@ -16,6 +16,20 @@ describe('tile puzzle', () => {
     expect(opens({ shape: 'corner', turns: 1 }, 0)).toBe(false);
   });
 
+  it('measures paint travel around a corner and isolates a broken branch', () => {
+    const g: TileGrid = {
+      w: 3, h: 2, in: { cell: 3, side: 3 }, out: { cell: 2, side: 1 },
+      tiles: [
+        { shape: 'corner', turns: 1 }, { shape: 'tee', turns: 2 }, { shape: 'straight', turns: 1 },
+        { shape: 'corner', turns: 3 }, { shape: 'straight', turns: 0 }, { shape: 'blank', turns: 0 },
+      ],
+    };
+    expect(flow(g).distance).toEqual([1, 2, 3, 0, 3, -1]);
+    expect(flow(g).done).toBe(true);
+    expect(flow(turn(g, 0)).distance).toEqual([1, -1, -1, 0, -1, -1]);
+    expect(flow(turn(g, 3)).distance).toEqual(Array(6).fill(-1));
+  });
+
   it('opens a straight way across', () => {
     const g: TileGrid = { w: 2, h: 1, tiles: [{ shape: 'straight', turns: 1 }, { shape: 'straight', turns: 1 }], in: { cell: 0, side: 3 }, out: { cell: 1, side: 1 } };
     expect(flow(g).done).toBe(true);

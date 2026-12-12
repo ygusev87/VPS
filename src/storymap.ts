@@ -269,6 +269,8 @@ export abstract class StoryMap {
   /** Something said, or begun, as a part of the day starts. */
   protected phaseBegins(_p: Phase) {}
   /** What follows when everyone of this part of the day is helped. */
+  protected readyToLeave(): boolean { return true; }
+
   protected after(p: Phase): { next: Phase; wait: number; first?: () => void } {
     return p === 'day' ? { next: 'evening', wait: 4 } : p === 'evening' ? { next: 'night', wait: 4 } : p === 'night' ? { next: 'morning', wait: 4 } : { next: 'done', wait: 3 };
   }
@@ -425,6 +427,17 @@ export abstract class StoryMap {
     if (this.focused && !this.focused.done && this.isNow(this.focused)) return this.focused;
     const waiting = this.needs.filter((n) => !n.done && this.isNow(n));
     return waiting.length === 1 ? waiting[0] : null;
+  }
+
+  /** An album shortcut may choose a waiting character but cannot skip a phase. */
+  visitSticker(id: string) {
+    const need = this.needs.find(n => !n.done && this.isNow(n) && (n.sticker ?? n.critter.name) === id);
+    if (need) {
+      this.focused = need;
+      this.picked = true;
+      need.critter.hop = 1;
+    }
+    this.replay();
   }
 
   /** The "repeat" button: who needs help now, and a look at them. */
@@ -945,7 +958,7 @@ export abstract class StoryMap {
 
     // Move the story on when everyone of this part of the day is helped.
     const left = this.needs.filter((n) => this.isNow(n) && !n.done).length;
-    if (this.phase !== 'done' && left === 0 && this.phaseT > 1) {
+    if (this.phase !== 'done' && left === 0 && this.phaseT > 1 && this.readyToLeave()) {
       const { next, wait, first } = this.after(this.phase);
       this.waitThen(next, wait, first);
     }

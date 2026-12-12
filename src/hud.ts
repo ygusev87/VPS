@@ -567,6 +567,22 @@ export class Hud {
     if (on) this.toggleGroup(null);
   }
 
+  /** Open a requested sticker's exact variant without adding anything to the table. */
+  get findingItem() {
+    return !!this.openGroup && !!this.flyout.querySelector('.is-wanted');
+  }
+
+  revealItem(key: string) {
+    const group = GROUPS.find(g => g.items.some(i => itemKey(i) === key));
+    if (!group || this.level !== FREE_PLAY) return;
+    this.toggleGroup(null);
+    this.toggleGroup(group);
+    const index = group.items.findIndex(i => itemKey(i) === key);
+    const button = this.flyout.querySelector<HTMLElement>(`.variant[data-i="${index}"]`);
+    button?.classList.add('is-wanted');
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   private groupOf(kind: PartKind) {
     return GROUPS.find((g) => g.items.some((i) => i.kind === kind));
   }

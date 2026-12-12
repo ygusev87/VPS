@@ -453,8 +453,8 @@ export class Voice {
   private saidAt = -1e9;
   private ctx: AudioContext | null = null;
   private out: AudioNode | null = null;
-  /** The MP3 of each take: a phrase's first take is its id, more takes of it are `<id>--v02`… (variants.json says how many). */
-  private raw = new Map<string, Promise<ArrayBuffer | null>>();
+  /** Keys of available recordings. Only decoded audio is kept in memory. */
+  private available = new Set<string>();
   /** Takes beyond the first, per phrase (praise said a few different ways). */
   private takes = new Map<PhraseId, string[]>();
   /** The take of each phrase said last (the next time, another one). */
@@ -470,24 +470,24 @@ export class Voice {
   private endsAt = 0;
 
   constructor() {
-    // Fetch every clip up front (a few MB of MP3) so they also work offline later.
+    // The worker downloads the offline bank. Only request clips for current play here.
     // Several historical phrase IDs have no recording or now use the effects bank.
     const recorded = new Set(__RECORDINGS__);
     for (const id of Object.keys(PHRASES) as PhraseId[]) {
-      if (recorded.has(id)) this.raw.set(id, fetchClip(id));
+      if (recorded.has(id)) this.available.add(id);
     }
     void fetchTakes().then((more) => {
       for (const [id, n] of Object.entries(more)) {
         if (!(id in PHRASES) || n < 2) continue;
         const keys = Array.from({ length: n - 1 }, (_, i) => `${id}--v${String(i + 2).padStart(2, '0')}`);
-        for (const k of keys) this.raw.set(k, fetchClip(k));
+        for (const k of keys) if (recorded.has(k)) this.available.add(k);
         this.takes.set(id as PhraseId, keys);
       }
     });
     void fetchSounds().then((sounds) => {
       for (const [id, s] of Object.entries(sounds)) {
         if (!s.takes?.length) continue;
-        for (const t of s.takes) this.raw.set(`sfx:${t}`, fetchSound(t));
+        for (const t of s.takes) this.available.add(`sfx:${t}`);
         this.sounds.set(id, { takes: s.takes.map((t) => `sfx:${t}`), intro: (s.intro ?? []).map((t) => `sfx:${t}`), cue: !!s.cue });
       }
     });
@@ -519,7 +519,7 @@ export class Voice {
    */
   prepare(ids: PhraseId[]) {
     const keys = ids.flatMap((id) => [...(this.sounds.get(id)?.takes ?? []), id]);
-    this.ahead = [...new Set([...keys.filter((id) => this.raw.has(id)), ...this.ahead])];
+    this.ahead = [...new Set([...keys.filter((id) => this.available.has(id)), ...this.ahead])];
     this.batch = 0;
     if (this.pumping || !this.ctx) return;
     this.pumping = true;
@@ -549,11 +549,12 @@ export class Voice {
     if (have) return Promise.resolve(have);
     let p = this.decoding.get(id);
     if (!p) {
-      p = (this.raw.get(id) ?? Promise.resolve(null)).then(async (buf) => {
-        if (!buf) return null;
+      if (!this.available.has(id)) return Promise.resolve(null);
+      const bytes = id.startsWith('sfx:') ? fetchSound(id.slice(4)) : fetchClip(id);
+      p = bytes.then(async (buf) => {
         try {
-          // A copy: decoding takes the bytes over, and the MP3 stays for the next time.
-          const clip = await ctx.decodeAudioData(buf.slice(0));
+          if (!buf) return null;
+          const clip = await ctx.decodeAudioData(buf);
           this.keep(id, clip);
           return clip;
         } catch {
@@ -609,7 +610,7 @@ export class Voice {
     // Said now: the most recently used, the last to be let go.
     if (clip) this.keep(take, clip);
     // Not decoded yet: decode it now and speak a moment later (better than the robot voice).
-    if (!clip && this.ctx && this.raw.has(take)) {
+    if (!clip && this.ctx && this.available.has(take)) {
       const asked = this.last;
       void this.decode(take).then((c) => {
         // Something else was said meanwhile, or the sound was turned off.

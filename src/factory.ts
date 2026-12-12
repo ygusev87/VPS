@@ -9,6 +9,7 @@
 // it takes power only from the triangle socket; and a hoist, up and down by
 // another lever, lifts the finished boxes into the lorry.
 import * as THREE from 'three';
+import { count, readBelt, type BeltProgress, type Workpiece } from './belt-progress';
 import { paints } from './delivery';
 import { teddy } from './shop';
 import { groundMaterial, type GroundPlan } from './ground';
@@ -18,7 +19,7 @@ import { hasModel, model, type Fit } from './parts/assets';
 import type { Part, PartKind, Terminal } from './parts/base';
 import type { Substation } from './parts/city';
 import { Gear, PaintBooth, PaintTank } from './parts/factory';
-import { bakeGroup, mat, mesh } from './parts/kit';
+import { bakeGroup, mat, mesh, PLATE_TOP } from './parts/kit';
 import { glowFor } from './parts/models';
 import { puzzleForSave, type TileGrid } from './parts/tiles';
 import type { Lift } from './parts/more';
@@ -70,6 +71,9 @@ export interface FactoryProgress extends MapProgress {
   puzzles?: { day: TileGrid; evening: TileGrid; pipes: TileGrid };
   loaded: number;
   loaded2?: number;
+  line?: BeltProgress;
+  eveningLine?: BeltProgress;
+  transport?: { cart: number; full: boolean; trolley: number; hook: number; hooked: boolean; cooldown: number };
 }
 
 /**
@@ -249,7 +253,7 @@ export class FactoryMap extends StoryMap {
   /** Pools of lamplight on the floor (the lamps themselves hung as white blots over the stations: none). */
   private lamps: THREE.Mesh[] = [];
   /** Toys on the line: how far along (x) and what has been done to them. */
-  private toys: { m: THREE.Group; x: number; stage: number }[] = [];
+  private toys: (Workpiece & { m: THREE.Group })[] = [];
   /** Toys gone through each station of the day line (lathe, press, robot, hoist) and of the evening's (paint, grinder, welder, end). */
   private passed = [0, 0, 0, 0];
   private evePassed = [0, 0, 0, 0];
@@ -280,7 +284,7 @@ export class FactoryMap extends StoryMap {
   private board2!: SocketBoard;
   private eveLit = false;
   private eveLamps: THREE.Mesh[] = [];
-  private eveToys: { m: THREE.Group; x: number; stage: number }[] = [];
+  private eveToys: (Workpiece & { m: THREE.Group })[] = [];
   private eveBlanks = 0;
   private ground = 0;
   /** Boxes in the second lorry. */
@@ -293,6 +297,7 @@ export class FactoryMap extends StoryMap {
     this.buildYard();
     this.buildHall();
     this.placeParts(saved);
+    this.paintHoses();
     this.buildCritters();
     this.buildNeeds();
     this.layBuilding();
@@ -471,16 +476,53 @@ export class FactoryMap extends StoryMap {
   }
 
   protected saveExtra() {
+    const belt = (waiting: number, passed: number[], pieces: Workpiece[]): BeltProgress => ({
+      waiting, passed: [...passed], pieces: pieces.map(({ x, stage, tint }) => ({ x, stage, tint })),
+    });
     return {
       loaded: this.loaded, loaded2: this.loaded2,
+      line: belt(this.blanks, this.passed, this.toys),
+      eveningLine: belt(this.eveBlanks, this.evePassed, this.eveToys),
+      transport: {
+        cart: this.cart.x, full: this.cartWasHome, trolley: this.gantry.trolleyX,
+        hook: this.gantry.hookY, hooked: this.hooked, cooldown: Math.max(0, this.coilBack),
+      },
       puzzles: { day: this.box.grid, evening: this.eveBox.grid, pipes: this.pipes.grid },
     };
   }
 
   protected restoreExtra(m: MapProgress) {
     const p = m as FactoryProgress;
-    this.loaded = p.loaded ?? 0;
-    this.loaded2 = p.loaded2 ?? 0;
+    this.loaded = count(p.loaded);
+    this.loaded2 = count(p.loaded2);
+    const day = readBelt(p.line, LINE_START, STATIONS, p.done.slice(1, 6), this.loaded);
+    const eve = readBelt(p.eveningLine, EVE_START, EVE_STATIONS, p.done.slice(7), this.loaded2);
+    const restore = (pieces: Workpiece[], z: number, looks: ToyLook[]) => pieces.map(t => {
+      const m = toyMesh(looks[t.stage], t.tint);
+      m.position.set(t.x, 0.75, z);
+      this.scenery.add(m);
+      return { ...t, m };
+    });
+    this.blanks = day.waiting;
+    this.passed = day.passed;
+    this.toys = restore(day.pieces, LINE_Z, ['blank', 'turned', 'stamped', 'boxed']);
+    this.eveBlanks = eve.waiting;
+    this.evePassed = eve.passed;
+    this.eveToys = restore(eve.pieces, EVE_Z, ['steel', 'painted', 'painted', 'painted']);
+    const t = p.transport;
+    if (t && [t.cart, t.trolley, t.hook, t.cooldown].every(Number.isFinite)) {
+      this.cart.x = t.cart;
+      this.cartWasHome = t.full === true;
+      this.gantry.trolleyX = t.trolley;
+      this.gantry.hookY = t.hook;
+      this.hooked = t.hooked === true;
+      this.coilBack = this.hooked ? 0 : THREE.MathUtils.clamp(t.cooldown, 0, 3);
+      this.coil.visible = this.coilBack <= 0;
+      if (this.hooked) {
+        this.gantry.load.add(this.coil);
+        this.coil.position.set(0, 0, 0);
+      }
+    }
     if (this.loaded >= 3) this.drivenOff = 1;
     if (this.needs.find((n) => n.critter.name === 'worker9')?.done && this.loaded2 > 0) this.drivenOff2 = 1;
   }
@@ -506,6 +548,11 @@ export class FactoryMap extends StoryMap {
   }
 
   /** Two shifts: the day line, then the evening shift on the second line; after it, the end. */
+  protected readyToLeave() {
+    // Keep the camera on the last delivery before opening the bear picker.
+    return this.phase !== 'evening' || this.loaded2 > 0;
+  }
+
   protected after(p: Phase) {
     return { next: (p === 'day' ? 'evening' : 'done') as Phase, wait: 4 };
   }
@@ -850,6 +897,43 @@ export class FactoryMap extends StoryMap {
     for (const p of [this.welder, this.board2, this.tank, this.booth]) p.root.scale.setScalar(MACHINE_SCALE);
   }
 
+  private hoses: { out: boolean; path: THREE.CatmullRomCurve3; material: THREE.MeshStandardMaterial; drop: THREE.Mesh }[] = [];
+
+  /** Trace the two fixed paint connections to the ports of this saved puzzle.
+   * Keep the centre of every rotating cell clear and the hose below the posts. */
+  private paintHoses() {
+    const edge = (out: boolean) => {
+      const port = out ? this.pipes.grid.out : this.pipes.grid.in;
+      const point = this.pipes.cellAt(port.cell).add(PIPES);
+      point.x += out ? 0.5 : -0.5;
+      point.y += 0.12;
+      return point;
+    };
+    const add = (out: boolean, points: THREE.Vector3[]) => {
+      const path = new THREE.CatmullRomCurve3(points);
+      const material = new THREE.MeshStandardMaterial({
+        color: '#79536a', roughness: 0.32, metalness: 0.32, emissive: '#fa338f', emissiveIntensity: 0,
+      });
+      const hose = new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.105, 10), material);
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffdfed' }));
+      hose.raycast = drop.raycast = () => {};
+      hose.receiveShadow = true;
+      drop.visible = false;
+      this.scenery.add(hose, drop);
+      this.hoses.push({ out, path, material, drop });
+    };
+    // The snap target for loose pipes is on the floor, beyond the spout.
+    // Use the actual model port here, including scale and a short insertion.
+    const start = this.tank.root.localToWorld(hasModel('paint-tank')
+      ? new THREE.Vector3(0.55, PLATE_TOP + 0.509, -0.149)
+      : new THREE.Vector3(0.8, PLATE_TOP + 0.5, -0.15));
+    const end = this.booth.root.localToWorld(new THREE.Vector3(-0.96, PLATE_TOP + 0.5, -0.15));
+    const a = edge(false), b = edge(true);
+    add(false, [start, start.clone().add(v(0.4, 0)), v(start.x + 1.1, start.z).setY(0.44), v(a.x - 1, a.z).setY(0.4), a]);
+    add(true, [b, v(b.x + 0.7, b.z).setY(0.4), v(b.x + 1.05, b.z - 0.55).setY(0.36),
+      v(end.x - 0.64, end.z + 1.15).setY(0.4), end.clone().add(v(-0.45, 0)), end]);
+  }
+
   private buildCritters() {
     const [foreman, ...rest] = WORKER_SPOTS;
     this.critter('foreman', { height: 1.6 }, foreman, 1.6, 0.4);
@@ -1092,7 +1176,13 @@ export class FactoryMap extends StoryMap {
     }
     // Paint runs through the joined pipe tiles while the tank pumps.
     this.pipes.flowing = this.tank.pumping && this.pipes.closed;
-    this.booth.fed = this.pipes.flowing;
+    this.booth.fed = this.pipes.paintAtExit;
+    for (const hose of this.hoses) {
+      const active = hose.out ? this.booth.fed : this.tank.pumping;
+      hose.material.emissiveIntensity = THREE.MathUtils.damp(hose.material.emissiveIntensity, active ? 1.25 : 0, 10, dt);
+      hose.drop.visible = active;
+      if (active) hose.path.getPointAt((this.time * 0.85) % 1, hose.drop.position);
+    }
     if (this.grinder.speed === 'ok') this.ground += dt;
     // The second line.
     if (this.eveBlanks > 0 && this.eveToys.length < 8 && !this.eveToys.some((t) => t.x < EVE_START + 1.5)) {
@@ -1109,11 +1199,15 @@ export class FactoryMap extends StoryMap {
     for (const t of order) {
       const next = EVE_STATIONS[t.stage] ?? Infinity;
       const goal = Math.min(next, ahead - 1.2);
-      if (t.x < goal) t.x = Math.min(goal, t.x + dt * 2);
+      // Once welded, the toy rolls down the clear stretch to the waiting lorry.
+      if (t.x < goal) t.x = Math.min(goal, t.x + dt * (t.stage === 3 ? 4 : 2));
       if (t.x >= next - 0.01 && t.stage < EVE_STATIONS.length && works[t.stage]?.()) {
         this.evePassed[t.stage]++;
         t.stage++;
-        if (t.stage === 1) dressToy(t.m, 'painted');
+        if (t.stage === 1) {
+          t.tint = paints[Math.floor(Math.random() * paints.length)].tint;
+          dressToy(t.m, 'painted', t.tint);
+        }
         this.hooks.chime();
         if (t.stage === EVE_STATIONS.length) {
           this.loaded2++;
@@ -1129,6 +1223,7 @@ export class FactoryMap extends StoryMap {
     if (this.needs.find((n) => n.critter.name === 'worker9')?.done && this.loaded2 > 0) {
       // Off it goes, with its own sticker (the shift's finale is not a station of its own).
       if (this.drivenOff2 === 0) {
+        this.hooks.result?.([v(LORRY2.x - 4, EVE_Z - 3), v(LORRY2.x + 9, EVE_Z + 2)]);
         this.hooks.say('lorry2Happy');
         this.hooks.helped?.('lorry2', this.lorry2.group.position.clone().setY(2.2));
       }
@@ -1325,7 +1420,7 @@ type ToyLook = 'blank' | 'turned' | 'stamped' | 'painted' | 'boxed' | 'steel';
  * robot, boxed for the lorry. Codex's models where they are made
  * (factory-product-billet, -bear, -box), else stand-ins.
  */
-function toyMesh(look: ToyLook = 'blank'): THREE.Group {
+function toyMesh(look: ToyLook = 'blank', tint?: string): THREE.Group {
   const g = new THREE.Group();
   const wood = '#d9a86c';
   const blank = model('factory-product-billet', { height: 0.55 }) ?? mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 14), mat(wood, 0.7));
@@ -1342,12 +1437,12 @@ function toyMesh(look: ToyLook = 'blank'): THREE.Group {
   box.position.y = -0.3;
   box.name = 'box';
   g.add(blank, bear, star, box);
-  dressToy(g, look);
+  dressToy(g, look, tint);
   return g;
 }
 
 /** Show a toy as it is after a station (a fresh colour for the paint). */
-function dressToy(g: THREE.Group, look: ToyLook) {
+function dressToy(g: THREE.Group, look: ToyLook, saved?: string) {
   const shown: Record<string, ToyLook[]> = {
     blank: ['blank'],
     bear: ['turned', 'stamped', 'painted', 'steel'],
@@ -1357,7 +1452,7 @@ function dressToy(g: THREE.Group, look: ToyLook) {
   for (const c of g.children) c.visible = shown[c.name]?.includes(look) ?? false;
   const bear = g.getObjectByName('bear');
   if (!bear) return;
-  const tint = look === 'painted' ? paints[Math.floor(Math.random() * paints.length)].tint : look === 'steel' ? '#b9c0c9' : null;
+  const tint = look === 'painted' ? (paints.find(p => p.tint === saved) ?? paints[0]).tint : look === 'steel' ? '#b9c0c9' : null;
   if (!tint && look !== 'turned') return;
   bear.traverse((o) => {
     const m = o as THREE.Mesh;

@@ -9,6 +9,8 @@
 //   node scripts/finger-robot.cjs <farm|city|factory> <outdir> [limit]
 // Env: PORT (5195), JOURNEY=<dir> (a frame as each one asks and once it is
 // done), PLAYWRIGHT (path to playwright-core), CHROME (browser executable).
+// RESUME_FACTORY=1 on a production preview reloads offline in both shifts
+// and follows the 11th station all the way to the shipment picker.
 // Prints one JSON line per helped station and a last line {end, errors}.
 const PW = process.env.PLAYWRIGHT || '/Users/gusev/Documents/Landing/node_modules/playwright-core';
 const { chromium } = require(PW);
@@ -19,7 +21,7 @@ const JOURNEY = process.env.JOURNEY || '';
 const CHROME = process.env.CHROME || process.env.HOME + '/Library/Caches/ms-playwright/chromium-1208/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ headless: true, executablePath: CHROME, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -48,6 +50,7 @@ const CHROME = process.env.CHROME || process.env.HOME + '/Library/Caches/ms-play
     await m.up();
   };
   const doneCount = () => page.evaluate(() => window.__game.map.needs.filter((x) => x.done).length);
+  const resume = mapName === 'factory' && process.env.RESUME_FACTORY === '1';
   const rows = [];
   let row = null;
   let quiet = 0;
@@ -94,6 +97,24 @@ const CHROME = process.env.CHROME || process.env.HOME + '/Library/Caches/ms-play
       row = { phase: s.phase, done: s.done, cur: s.cur, steps: [], t: Date.now() };
       quiet = 0;
       if (s.done >= LIMIT) break;
+      if (resume && [2, 8, 9, 11].includes(s.done)) {
+        await page.waitForFunction(() => document.querySelector('.offline-status').textContent.includes('✓'), null, {timeout: 90000});
+        await page.context().setOffline(true);
+        const before = await page.evaluate(() => __game.map.progress());
+        await page.reload();
+        await page.waitForFunction(() => document.getElementById('loader')?.classList.contains('is-done'), null, {timeout: 90000});
+        const after = await page.evaluate(() => __game.map.progress());
+        const line = s.done === 2 ? 'line' : 'eveningLine';
+        const count = state => state[line].pieces.length + state[line].waiting + state[line].passed[3];
+        if (!count(before) || count(before) !== count(after) || after.done.filter(Boolean).length < s.done)
+          throw Error('Lost factory progress at station ' + s.done);
+        const paints = state => state.eveningLine.pieces.map(p => p.tint).filter(Boolean);
+        if (s.done === 9 && JSON.stringify(paints(before)) !== JSON.stringify(paints(after)))
+          throw Error('Paint changed during reload');
+        row.reloaded = count(after);
+        await page.waitForTimeout(1800);
+        continue; // new camera and hint positions
+      }
     }
     if (s.done === s.total) break;
     if (!s.h) {
@@ -204,6 +225,14 @@ const CHROME = process.env.CHROME || process.env.HOME + '/Library/Caches/ms-play
     }
   }
   if (row) rows.push(row);
+  if (resume && (await doneCount()) === 11) {
+    await page.waitForFunction(() => __game.album.has('factory:lorry2') && __game.map.loaded2 > 0, null, {timeout: 30000});
+    if (JOURNEY) await page.screenshot({path: JOURNEY + '/factory-loaded.png'});
+    await page.waitForSelector('.map-done [data-paint=sky]', {timeout: 30000});
+    if (await page.evaluate(() => __game.album.stickers.some(s => s.id.startsWith('factory:') && !__game.album.has(s.id))))
+      throw Error('Incomplete factory album');
+    console.log('Offline resumes, all factory stickers and delivery picker passed');
+  }
   const end = await page.evaluate(() => { const mp = window.__game.map; return mp ? { phase: mp.phase, done: mp.needs.filter((n) => n.done).length, total: mp.needs.length } : null; });
   for (const r of rows) console.log(JSON.stringify({ ...r, sec: Math.round((Date.now() - r.t) / 1000) }));
   console.log(JSON.stringify({ end, errors }));

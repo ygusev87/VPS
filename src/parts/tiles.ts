@@ -52,22 +52,25 @@ function neighbour(g: TileGrid, cell: number, side: Side): number | null {
 }
 
 /** The tiles the way reaches from the entrance, and whether it gets out at the exit. */
-export function flow(g: TileGrid): { lit: boolean[]; done: boolean } {
+export function flow(g: TileGrid) {
+  const distance = g.tiles.map(() => -1);
   const lit = g.tiles.map(() => false);
-  if (!opens(g.tiles[g.in.cell], g.in.side)) return { lit, done: false };
+  if (!opens(g.tiles[g.in.cell], g.in.side)) return { lit, distance, done: false };
   const todo = [g.in.cell];
   lit[g.in.cell] = true;
-  while (todo.length) {
-    const c = todo.pop()!;
+  distance[g.in.cell] = 0;
+  for (let i = 0; i < todo.length; i++) {
+    const c = todo[i];
     for (const side of [0, 1, 2, 3] as Side[]) {
       if (!opens(g.tiles[c], side)) continue;
       const n = neighbour(g, c, side);
       if (n === null || lit[n] || !opens(g.tiles[n], ((side + 2) % 4) as Side)) continue;
       lit[n] = true;
+      distance[n] = distance[c] + 1;
       todo.push(n);
     }
   }
-  return { lit, done: lit[g.out.cell] && opens(g.tiles[g.out.cell], g.out.side) };
+  return { lit, distance, done: lit[g.out.cell] && opens(g.tiles[g.out.cell], g.out.side) };
 }
 
 /** Turn one tile a quarter turn clockwise (a new grid; the old one is left as it was). */

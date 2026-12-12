@@ -1935,7 +1935,7 @@ body.on-map .traces {
   .brand-text h1 { font-size: 14px; letter-spacing: .06em; }
 }
 
-.try-light {
+:is(.try-light, .try-power) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1947,8 +1947,8 @@ body.on-map .traces {
   margin-bottom: 12px;
   color: #ffda85;
 }
-.try-light strong { font-size: 16px; color: white; }
-.try-light img { width: 64px; }
+:is(.try-light, .try-power) strong { font-size: 16px; color: white; }
+:is(.try-light, .try-power) img { width: 64px; }
 .study-controls {
   position: absolute;
   left: calc(var(--safe-l) + 14px);
@@ -1988,9 +1988,9 @@ body.in-study .mission { left: calc(var(--safe-l) + 14px); }
 .inv-replay { right: 6px; background: var(--teal); color: white; }
 @media (max-width: 630px) {
   .study-controls { bottom: calc(var(--safe-b) + 78px); }
-  .try-light { padding: 4px; gap: 3px; }
-  .try-light img { width: 40px; }
-  .try-light strong { font-size: 14px; }
+  :is(.try-light, .try-power) { padding: 4px; gap: 3px; }
+  :is(.try-light, .try-power) img { width: 40px; }
+  :is(.try-light, .try-power) strong { font-size: 14px; }
 }
 
 /* The factory sends one favourite toy to the shop. */
@@ -2037,4 +2037,30 @@ body.on-trip .traces, body.on-trip #hud > :not(.shop-trip) { visibility: hidden;
   .has-bears .bear-choice img { max-width: min(80px, 24vh); }
   .shop-trip { padding-block: 6px 10px; }
   .trip-label img { width: 32px; }
+}
+
+.try-power { background: linear-gradient(110deg, #145055, #217671); }
+.study-controls .observed, .study-controls .suggested { position: relative; }
+.study-controls .observed::after, .study-controls .suggested::after {
+  position: absolute; right: -3px; top: -8px;
+  content: '✓'; font: 700 15px/20px var(--cond); border-radius: 50%; width: 20px;
+  color: white; background: #087c66;
+}
+.study-controls .suggested::after { content: '?'; background: #ffcb55; color: var(--navy); }
+
+.sticker.is-selected, .variant.is-wanted {
+  outline: 3px solid var(--teal); outline-offset: -3px; background: #fff9e7;
+}
+.sticker-go {
+  display: flex; align-items: center; gap: 6px; border-radius: 12px; width: 100%;
+  background: #e1f3ee; padding: 4px 8px; color: var(--navy); text-align: left;
+}
+.sticker-go span { flex: 1; font: 700 15px/1.12 var(--cond); }
+.sticker-go .sticker-emoji { font-size: 26px; flex: none; }
+.sticker-go img { width: 40px; height: 40px; object-fit: contain; }
+.sticker-go b { color: var(--teal-deep); font-size: 18px; }
+@media (max-height: 420px) {
+  .sticker-go img { width: 32px; height: 32px; }
+  .sticker-go span { font-size: 13px; }
+  .sticker-tip:not(:empty) { padding-top: 3px; }
 }

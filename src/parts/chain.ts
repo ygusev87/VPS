@@ -138,6 +138,7 @@ export class LightSensor extends Part {
   private eye: THREE.MeshStandardMaterial;
   private indicator: THREE.MeshStandardMaterial;
   private halo: THREE.Sprite;
+  private motes = Array.from({ length: 3 }, () => sprite(glowFor('rgba(255,255,255,1)'), 0.23));
 
   constructor() {
     super();
@@ -157,6 +158,11 @@ export class LightSensor extends Part {
     this.halo = sprite(glowFor('rgba(255,220,120,0.9)'), 0.9);
     this.halo.position.set(0, PLATE_TOP + 0.45, 0.1);
     this.body.add(plate, housing, cell, eye, ind, this.halo);
+    for (const mote of this.motes) {
+      mote.visible = false;
+      mote.raycast = () => {};
+      this.root.add(mote);
+    }
     this.addTerminal('a', 'none', 0.6, 0.5);
     this.addTerminal('b', 'none', -0.6, 0.5);
     this.pickable(plate, housing, cell, eye);
@@ -165,6 +171,21 @@ export class LightSensor extends Part {
   /** Where it looks from. */
   eyePoint(): THREE.Vector3 {
     return this.root.localToWorld(new THREE.Vector3(0, PLATE_TOP + 0.35, 0));
+  }
+
+  /** Follow the strongest nearby lamp. Laser light already has a visible beam. */
+  illuminate(light: { at: THREE.Vector3; color: THREE.Color } | null, intensity: number) {
+    const from = light ? this.root.worldToLocal(light.at.clone()) : null;
+    this.motes.forEach((m, i) => {
+      m.visible = !!from && intensity > 0.07;
+      if (!light || !from || !m.visible) return;
+      const t = (this.time * 0.8 + i / this.motes.length) % 1;
+      m.position.copy(from).multiplyScalar(1 - t);
+      m.position.y += t * (PLATE_TOP + 0.4) + Math.sin(t * Math.PI) * 0.22;
+      m.position.z += t * 0.12;
+      m.material.color.copy(light.color).multiplyScalar(2.2);
+      m.material.opacity = Math.min(1, intensity * 3) * Math.sin(t * Math.PI);
+    });
   }
 
   /** Light changed: switch on above a threshold, off a little below it. */
@@ -1296,13 +1317,21 @@ function shine(parts: Part[], laserLit: Map<Part, number>) {
   for (const s of sensors) {
     const eye = s.eyePoint();
     let lux = 0;
+    let strongest = 0;
+    let lamp: typeof lights[number] | null = null;
     for (const l of lights) {
       if (l.part === s) continue;
       const d = l.at.distanceTo(eye);
-      lux += Math.min(1.5, l.sense ?? l.power) * Math.max(0, 1 - d / 5) ** 1.5;
+      const strength = Math.min(1.5, l.sense ?? l.power) * Math.max(0, 1 - d / 5) ** 1.5;
+      lux += strength;
+      if (strength > strongest && l.part.kind === 'bulb') {
+        lamp = l;
+        strongest = strength;
+      }
     }
     lux += laserLit.get(s) ?? 0;
     s.sense(lux);
+    s.illuminate(lamp, strongest);
   }
 }
 

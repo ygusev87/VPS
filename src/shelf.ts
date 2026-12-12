@@ -6,10 +6,13 @@ import type { Invention } from './saves';
 import { ALL_ITEMS, GROUPS, itemKey } from './parts/catalog';
 import { replayable } from './experiment';
 import { chooseBear, postcard, type Paint } from './delivery';
+import { clueFor } from './sticker-clues';
+import type { PhraseId } from './voice';
 import { thumb } from './thumbs';
 
 export interface ShelfHooks {
-  onSticker(s: Sticker, got: boolean): void;
+  onSticker(phrase: PhraseId): void;
+  onFind(s: Sticker): void;
   onAlbum(): void;
   shop(): Paint | null | undefined;
   onTrip(paint: Paint): void;
@@ -18,7 +21,7 @@ export interface ShelfHooks {
   onSave(): 'saved' | 'empty' | 'full';
   onFavorite(id: string): boolean;
   onLoad(inv: Invention): void;
-  onStudy(kind: 'try' | 'repair' | 'replay', inv?: Invention): void;
+  onStudy(kind: 'power' | 'try' | 'repair' | 'replay', inv?: Invention): void;
   onDelete(inv: Invention, sure: boolean): void;
   inventions(): Invention[];
   onMachines(): void;
@@ -75,6 +78,11 @@ export class Shelf {
         this.machSheet.hidden = true;
         return;
       }
+      if (t.closest('.try-power')) {
+        this.machSheet.hidden = true;
+        this.hooks.onStudy('power');
+        return;
+      }
       if (t.closest('.try-light')) {
         this.machSheet.hidden = true;
         this.hooks.onStudy('try');
@@ -119,11 +127,27 @@ export class Shelf {
       el.classList.add('is-wiggle');
       const got = this.album.has(s.id);
       const title = this.label(s);
-      const tip = this.page === 'machine' ? this.hooks.machines().find(m => m.level.id === s.id.slice(8))?.level.task
-        : this.page === 'lab' ? s.id === 'chain' ? 'Пусть одна деталь запустит другую' : 'Запусти деталь в лаборатории'
-        : 'Помоги герою на карте';
-      this.albumSheet.querySelector('.sticker-tip')!.textContent = got ? `★ ${title}` : `${title} · ${tip}`;
-      this.hooks.onSticker(s, got);
+      const tip = this.albumSheet.querySelector<HTMLElement>('.sticker-tip')!;
+      this.albumSheet.querySelector('.is-selected')?.classList.remove('is-selected');
+      el.classList.add('is-selected');
+      if (got) {
+        tip.textContent = `★ ${title}`;
+        this.hooks.onSticker(s.say);
+        return;
+      }
+      const machine = this.page === 'machine' ? this.hooks.machines().find(m => m.level.id === s.id.slice(8))?.level : null;
+      const item = ALL_ITEMS.find(it => itemKey(it) === s.id);
+      const [picture, phrase, action] = clueFor(s.id, item?.kind);
+      const source = item ? itemKey(item) : machine?.icon;
+      const pic = source ? `<img alt="" src="${thumb(source, true)}">` : stickerFace(this.album, s);
+      const helper = machine ? '' : `<img alt="" src="${thumb(picture, true)}">`;
+      tip.innerHTML = `<button class="sticker-go">${pic}${helper}<span>${machine?.task ?? action}</span><b>▶</b></button>`;
+      tip.querySelector('button')!.onclick = () => {
+        this.albumSheet.hidden = true;
+        if (machine) this.hooks.onMachine(machine);
+        else this.hooks.onFind(s);
+      };
+      this.hooks.onSticker(machine?.intro ?? phrase);
     });
     this.invSheet.addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
@@ -264,6 +288,11 @@ export class Shelf {
       <img alt="" src="${thumb('lightSensor', true)}"/><span>→</span>
       <img alt="" src="${thumb('ferris', true)}"/>
       <strong>Опыт со светом</strong><span>▶</span>
+    </button><button class="try-power">
+      <img alt="" src="${thumb('battery', true)}"><span>→</span>
+      <img alt="" src="${thumb('bulb:warm', true)}"><span>←</span>
+      <img alt="" src="${thumb('dynamo', true)}">
+      <strong>Одна лампа, два способа</strong><span>▶</span>
     </button><div class="inv-grid">${list
       .map(
         (m, i) => `<button class="mach-card${m.done ? ' is-done' : ''}" data-id="${m.level.id}" aria-label="${m.level.title}">

@@ -429,15 +429,18 @@ export class Bulb extends Part {
     // A real filament: dull red when barely fed, then orange, then near white.
     if (this.color === 'warm') this.filamentMat.emissive.copy(FIL_COLD).lerp(FIL_HOT, Math.min(1, b));
     this.filamentMat.emissiveIntensity = (0.5 + b * 9) * b * flicker;
-    this.glassMat.emissiveIntensity = b * (Part.night ? 1.1 : 2.6);
+    this.glassMat.emissiveIntensity = b * (Part.night ? 0.72 : 2.2);
     this.glassMat.opacity = 0.46 + b * 0.32;
     // The bloom makes the halo now; the painted glow only softens it.
-    this.glow.material.opacity = Math.min(Part.night ? 0.6 : 0.9, b * (Part.night ? 0.55 : 0.85));
+    this.glow.material.opacity = Math.min(Part.night ? 0.42 : 0.85, b * (Part.night ? 0.4 : 0.8));
     this.glow.scale.setScalar(1.6 + b * 0.9);
     this.rays.material.opacity = Math.min(0.12, Math.max(0, b - 0.4) * 0.2);
     this.rays.material.rotation += dt * 0.25;
     this.rays.scale.setScalar(2.3 + b * 0.7 + Math.sin(this.time * 2) * 0.08);
-    (this.pool.material as THREE.MeshBasicMaterial).opacity = Math.min(0.8, b * 0.6);
+    // The pool expands with filament temperature. A dim dynamo should not
+    // make the same broad circle as a fully powered lamp.
+    this.pool.scale.setScalar(0.62 + Math.min(1, b) * (Part.night ? 0.56 : 0.42));
+    (this.pool.material as THREE.MeshBasicMaterial).opacity = Math.min(0.8, b * (Part.night ? 0.78 : 0.6));
   }
 }
 
