@@ -794,6 +794,24 @@ body.on-map .brand {
   inset: 0;
   pointer-events: none !important;
 }
+.hint-part {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 0 3px white);
+}
+.hints.is-pointing :is(.trail, .halo.b, .badge, .hint-part) {
+  display: none !important;
+}
+.hints.is-pointing .halo.a {
+  width: 54px;
+  height: 54px;
+  margin: -27px;
+  background: transparent;
+  box-shadow: 0 0 0 2px white;
+}
 .hints svg.trail {
   position: absolute;
   inset: 0;
@@ -2048,7 +2066,7 @@ body.on-trip .traces, body.on-trip #hud > :not(.shop-trip) { visibility: hidden;
 }
 .study-controls .suggested::after { content: '?'; background: #ffcb55; color: var(--navy); }
 
-.sticker.is-selected, .variant.is-wanted {
+.sticker.is-selected, .variant.is-wanted, .variant.is-suggested {
   outline: 3px solid var(--teal); outline-offset: -3px; background: #fff9e7;
 }
 .sticker-go {

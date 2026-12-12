@@ -635,6 +635,11 @@ export class Stage {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
+  /** Wait for the subject to stop travelling under the finger before inviting a tap. */
+  get settled() {
+    return this.target.distanceToSquared(this.goalTarget) < 0.01 && Math.abs(this.distance - this.goalDistance) < 0.1;
+  }
+
   /** Where the view is heading: to come back to after a look elsewhere. */
   viewGoal() {
     return { target: this.goalTarget.clone(), distance: this.goalDistance };

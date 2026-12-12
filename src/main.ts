@@ -226,8 +226,22 @@ const hud = new Hud(stage, {
     Wire.glow = on ? 0.7 : 1.4;
     saveProgress(progress);
   },
-  onZoom: (f) => stage.zoomBy(f),
-  onResetView: () => frameParts(),
+  onZoom: (f) => {
+    if (map) {
+      lastTouch = performance.now();
+      mapFocus = null;
+      viewAsks++;
+    }
+    stage.zoomBy(f);
+  },
+  onResetView: () => {
+    if (map) {
+      lastTouch = stage.ownLook = performance.now();
+      mapFocus = null;
+      viewAsks++;
+    }
+    frameParts();
+  },
   onReplay: () => {
     sfx.unlock();
     if (study) voice.say(study.kind === 'repair' || study.kind === 'power' ? studyPhrase(study) : study.light.repeat(), 0);
@@ -704,6 +718,10 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
     },
     helped: (who, at) => earnSticker(`${name}:${who}`, at.clone(), 1500),
     look: (at) => setTimeout(() => map === m && glance(at), 1200),
+    interrupted: (since): boolean => map !== m || request !== navigation || stage.ownLook > since,
+    occupied: (quietMs): boolean => performance.now() - lastTouch <= quietMs || input.busy || input.touching ||
+      document.hidden || !!document.querySelector('.maps:not([hidden]), .flyout.is-open'),
+    speaking: () => voice.busy,
     // The reward close up for three seconds, then back to where the child was (unless the view has moved on).
     result: (pts) => {
       if (input.touching || input.busy) return;
@@ -714,7 +732,7 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
       setTimeout(() => {
         // Not if the child (or the map) has asked to look somewhere else since.
         const now = stage.viewGoal();
-        if (map !== m || input.busy || input.touching || mapFocus || viewAsks !== asks || performance.now() - lastTouch < 3000) return;
+        if (map !== m || m.transitioning || input.busy || input.touching || mapFocus || viewAsks !== asks || performance.now() - lastTouch < 3000) return;
         if (now.target.distanceTo(shown.target) > 0.2 || Math.abs(now.distance - shown.distance) > 0.2) return;
         stage.easeTo(back.target, back.distance);
       }, 3200);
@@ -733,7 +751,7 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
       sfx.snap();
       fx.ring(at, '#4fd27a', 1.4);
       fx.sparkle(at, '#4fd27a', 12, 0.8);
-      if (snapSaid < 2 && !voice.busy) {
+      if (name !== 'factory' && snapSaid < 2 && !voice.busy) {
         snapSaid++;
         voice.say('snapOk', 0);
       }
@@ -769,7 +787,7 @@ async function startMap(name: MapName, fresh = false, shipment?: Paint, sticker?
   saveProgress(progress);
   // Once per visit: tell them the map moves under the finger.
   if (!shipment) setTimeout(() => {
-    if (map === m && m.score[0] < m.score[1] && !voice.busy) voice.say(def.move, 0);
+    if (map === m && !m.transitioning && !m.score[0] && !voice.busy) voice.say(def.move, 0);
   }, 9000);
   refreshTray();
   // The first one to help close up (start asked for it); the compass shows the whole map.
@@ -1152,6 +1170,15 @@ function setHint(h: Hint | null) {
   // On a map the hand may point somewhere off screen: bring that into view (a hand off screen helps nobody).
   const pts = map ? hintPoints(h) : [];
   if (focusPuzzle(h)) return;
+  if (stage.ownLook > levelStart && performance.now() - stage.ownLook < 40000) return;
+  // On narrow screens the cart's two studs can be only 20 px apart.
+  // Once the lever is seated, frame both pairs together for wiring.
+  if (h?.type === 'connect' && h.to.part.kind === 'railCart' && mapName === 'factory' &&
+      stage.pixelsPerUnit(pts[1]) < 32 && !input.touching && !input.busy) {
+    const pins = [h.from.part, h.to.part].flatMap(p => ['a', 'b'].map(k => p.terminal(k).attachPoint()));
+    mapFocus = [...pins, h.from.part.root.position].flatMap(p => [p.clone().add(new THREE.Vector3(-1.9, 0, -2)), p.clone().add(new THREE.Vector3(1.6, 0, 2))]);
+    return;
+  }
   if (pts.length && pts.some((p) => !stage.inView(p))) mapFocus = pts.flatMap((p) => [p.clone().add(new THREE.Vector3(-2.5, 0, -2.5)), p.clone().add(new THREE.Vector3(2.5, 0, 2.5))]);
 }
 
@@ -1164,6 +1191,7 @@ function hintPoints(h: Hint | null): THREE.Vector3[] {
     case 'connect':
       return [h.from.attachPoint(), h.to.attachPoint()];
     case 'tap':
+      return [h.local ? h.part.root.localToWorld(h.local.clone()) : h.part.root.position.clone()];
     case 'weak':
       return [h.part.root.position.clone()];
     case 'tapWire':
@@ -1276,7 +1304,7 @@ function updateHint(dt: number) {
   if (won) return setHint(null);
   const idle = performance.now() - lastTouch;
   const starter = starterPair();
-  const wait = QUICK_HINTS ? 300 : starter ? (world.wires.length ? 3000 : 4000)
+  const wait = QUICK_HINTS ? 300 : mapName === 'factory' ? 2300 : map ? 4000 : starter ? (world.wires.length ? 3000 : 4000)
     : free ? (hintShownOnce ? 9000 : 4000) : hintShownOnce ? 6000 : 1600;
   const raw = study ? studyHint(study) : map ? map.hint(trayLeft) : starter && !world.wires.length ? levelHint(world, LEVELS[0], trayLeft)
     : free ? sandboxHint(world) : levelHint(world, level, trayLeft);
@@ -1293,6 +1321,7 @@ function updateHint(dt: number) {
 
 function hintVisible() {
   if (!currentHint || input.busy) return false;
+  if (map && (map.transitioning || !stage.settled || map.attention || hintPoints(currentHint).some(p => !stage.inView(p, 8)))) return false;
   return isProblem(currentHint) || performance.now() - lastTouch > 1200;
 }
 
@@ -1610,9 +1639,12 @@ function frame(now: number) {
     fx.night = night;
     const [n, of] = map.score;
     const score = n >= of ? 'Всё сделано! ★' : `Помощь: ${n} из ${of}`;
-    if (score !== mapScore) {
-      mapScore = score;
-      hud.setMapMode(mapName!, level.title, score);
+    const task = map instanceof FactoryMap && !isProblem(currentHint) ? map.cartAction : '';
+    const title = task || map.attentionLabel || level.title;
+    const label = title + score;
+    if (label !== mapScore) {
+      mapScore = label;
+      hud.setMapMode(mapName!, title, title !== level.title ? `${level.title} · ${score}` : score, thumb(task ? 'reverser' : level.icon, true));
     }
   }
   if (study) updateStudy(study, Math.min(0.1, realDt));
@@ -1636,12 +1668,14 @@ function frame(now: number) {
 
   updateHint(dt);
   const vis = hintVisible();
-  hud.updateHints(dt, vis);
+  const attention = map?.attention;
+  const point = attention && !input.busy && !input.touching && stage.settled ? stage.project(attention) : null;
+  hud.updateHints(dt, vis && !point, point);
   hud.updateTag(input.carried);
   // A hint speaks only once the voice has been quiet a moment: it must not cut
   // off an animal still telling what it needs (or any other phrase).
   if (voice.busy) voiceBusyAt = performance.now();
-  if (vis && currentHint && spokenKey !== currentKey && performance.now() - voiceBusyAt > 700) {
+  if (vis && !point && currentHint && spokenKey !== currentKey && performance.now() - voiceBusyAt > 700) {
     spokenKey = currentKey;
     if (currentHint.phrase !== 'repairChoose') voice.say(currentHint.phrase, 9000);
   }

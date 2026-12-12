@@ -43,6 +43,10 @@ export interface MapHooks {
   result?(points: THREE.Vector3[]): void;
   /** Bring this area into view, close up (the next one to help). */
   focus?(points: THREE.Vector3[], instant?: boolean): void;
+  /** Respect gestures and overlays during a story transition. */
+  interrupted?(since: number): boolean;
+  occupied?(quietMs: number): boolean;
+  speaking?(): boolean;
   /** A part snapped onto its ring. */
   placed?(at: THREE.Vector3): void;
   /** Sparks where a wire bit back (the crow pecked it). */
@@ -238,9 +242,24 @@ export abstract class StoryMap {
   private gone = false;
   /** The child picked whom to help (a tap, a part on a ring): a new view does not undo it. */
   private picked = false;
-  /** Story time till the next station along the line calls out (no hints before it does). */
-  private calling = 0;
+  /** One pending handoff, on the same clock as the story and camera. */
+  private handoff?: { at: number; since: number; framed: boolean; next?: Need };
+  private invitation?: Critter;
   private nextAt = -1;
+
+  get transitioning() { return !!this.handoff; }
+
+  /** A pointer in the HUD follows the real tap target, even as it moves. */
+  get attention() {
+    if (this.pest?.target) return this.pest.target;
+    const c = this.invitation;
+    return c && !this.focused && this.canInvite(c) ? c.bubble.position : null;
+  }
+
+  get attentionLabel() {
+    if (this.pest?.target) return 'Нажми на ворону';
+    return this.attention ? 'Нажми на облачко' : '';
+  }
 
   /** Board size, world units, centred on the origin. */
   protected abstract readonly width: number;
@@ -470,13 +489,87 @@ export abstract class StoryMap {
     if (pts.length) this.hooks.focus?.(pts.flatMap((p) => [p.clone().add(v(-3, -3)), p.clone().add(v(3, 3))]));
   }
 
-  /** What to show for a need: its points with room round them, and the nearest power. */
+  private canInvite(c: Critter) {
+    const b = c.bubble;
+    return c.mood === 'asking' && !c.mute && b.visible && b.material.opacity > 0.5 &&
+      this.stage.pixelsPerUnit(b.position) * b.scale.y >= 42 && this.stage.inView(b.position, 40);
+  }
+
+  /** Choose a small neighbourhood, not a bird's-eye view with tiny targets. */
+  private choices() {
+    const first = this.current();
+    if (!first) return [];
+    const home = first.critter.home;
+    const nearby = this.needs.filter(n => !n.done && this.isNow(n) && n !== first && !n.critter.mute)
+      .sort((a, b) => a.critter.home.distanceTo(home) - b.critter.home.distanceTo(home));
+    const { left, right, top, bottom } = this.stage.insets;
+    const width = this.stage.canvas.clientWidth - left - right;
+    const height = this.stage.canvas.clientHeight - top - bottom;
+    const other = nearby.find(n => Math.abs(n.critter.home.x - home.x) < Math.min(14, (width - 64) / 32 - 6.4) &&
+      Math.abs(n.critter.home.z - home.z) < Math.min(10, (height - 64) / 32 - 9));
+    return other ? [first, other] : [first];
+  }
+
+  private advanceHandoff() {
+    const h = this.handoff;
+    if (!h) return;
+    const age = this.time - h.at;
+    if (this.focused || h.next?.done || age > 10) {
+      this.handoff = undefined;
+      return;
+    }
+    if (age < 3) return;
+    if (this.hooks.interrupted?.(h.since)) {
+      this.handoff = undefined;
+      return;
+    }
+    // Touch-down freezes the camera. A stray tap during the celebration
+    // should only delay the next view, never strand the player at the reward.
+    if (this.hooks.occupied?.(1200)) {
+      h.framed = false;
+      return;
+    }
+    if (!h.framed) {
+      h.framed = true;
+      if (h.next) this.hooks.focus?.(this.view(h.next));
+      else {
+        const points = this.choices().flatMap(n => {
+          const c = n.critter;
+          return [c.home.clone().add(v(-3.2, -3.5 - (c.base ?? 0))), c.home.clone().add(v(3.2, 3.2))];
+        });
+        if (points.length) this.hooks.focus?.(points);
+      }
+      return;
+    }
+    if (!this.stage.settled || age < 3.7 || (age < 7 && this.hooks.speaking?.())) return;
+    this.handoff = undefined;
+    if (h.next) {
+      if (!this.isNow(h.next) || !this.stage.inView(h.next.spot)) return;
+      this.focused = h.next;
+      this.askOut(h.next);
+    } else {
+      const c = this.choices().find(n => this.canInvite(n.critter))?.critter;
+      if (!c) {
+        // An unusually small window can leave no comfortable bubble to tap.
+        // Then show the nearest task directly, without asking for a blind tap.
+        this.refocus();
+        return;
+      }
+      this.invitation = c;
+      if (!this.toldToLook) {
+        this.toldToLook = true;
+        this.hooks.say('lookAround');
+      }
+    }
+  }
+
   /** Where a need's reward plays out: the one helped and what was put for them (not the pole). */
   protected resultView(n: Need): THREE.Vector3[] {
     const pts = n.focus ?? [n.critter.group.position, ...slots(n).map((s) => s.spot)];
     return pts.flatMap((p) => [p.clone().add(v(-2, -2.4)), p.clone().add(v(2, 1.6))]);
   }
 
+  /** What to show for a need: its points with room round them, and the nearest power. */
   private view(n: Need): THREE.Vector3[] {
     const supply = n.supply ?? this.nearestSource(n.spot)?.root.position;
     const pts = [...(n.focus ?? [n.critter.home, ...slots(n).map((s) => s.spot)]), ...(supply ? [supply] : [])];
@@ -768,6 +861,8 @@ export abstract class StoryMap {
   // ───────────────────────── Story ─────────────────────────
 
   protected setPhase(p: Phase, overview = true) {
+    this.handoff = undefined;
+    this.invitation = undefined;
     this.phase = p;
     this.phaseT = 0;
     this.moods();
@@ -851,7 +946,7 @@ export abstract class StoryMap {
   /** The next helpful nudge: bring the part a waiting character asks for. */
   hint(trayLeft: (k: PartKind) => number): Hint | null {
     // The next station along the line has not called yet: no hand before its worker has said why.
-    if (this.calling > this.time) return null;
+    if (this.transitioning) return null;
     const drag = (n: Need): Hint | null => {
       for (const s of slots(n)) {
         if (!s.kinds.length) continue;
@@ -932,27 +1027,16 @@ export abstract class StoryMap {
         for (const h of n.critter.hearts) h.userData.t = Math.random() * -0.6;
         this.helpedNeed(n);
         this.moods();
-        // The camera stays: the child picks whom to help next. The first time, a word on how.
+        // Keep the reward on screen before showing the next possible action.
         this.lastAt = n.critter.home.clone();
         if (this.focused === n) {
           this.focused = null;
           this.picked = false;
         }
-        // Next along the line: its worker calls once the thanks are said, and the view goes to them.
-        const next = this.needs.find((x) => x.after === n.critter.name && !x.done && this.isNow(x));
-        if (next) {
-          this.calling = this.time + 4.6;
-          setTimeout(() => {
-            if (this.gone || next.done) return;
-            this.focused = next;
-            this.picked = true;
-            this.askOut(next);
-            this.hooks.focus?.(this.view(next));
-          }, 4200);
-        } else if (!this.toldToLook && this.needs.some((x) => !x.done && this.isNow(x))) {
-          this.toldToLook = true;
-          setTimeout(() => !this.gone && this.hooks.say('lookAround'), 3600);
-        }
+        this.invitation = undefined;
+        const waiting = this.needs.filter(x => !x.done && this.isNow(x));
+        const next = waiting.find(x => x.after === n.critter.name) ?? (waiting.length === 1 ? waiting[0] : undefined);
+        if (!this.focused && waiting.length) this.handoff = { at: this.time, since: performance.now(), framed: false, next };
       }
     }
 
@@ -965,6 +1049,7 @@ export abstract class StoryMap {
 
     for (const c of this.critters.values()) this.animateCritter(c, dt);
     this.life.update(dt, this.night, this.stage.camera.position);
+    this.advanceHandoff();
     this.pest?.update(dt, this.time);
     this.afterAnimate(dt);
     for (const s of this.sprites) s.visible = s.material.opacity > 0.01;

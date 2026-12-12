@@ -86,6 +86,7 @@ export class Hud {
   private hints!: HTMLElement;
   private trail!: SVGPathElement;
   private hand!: HTMLElement;
+  private hintPart!: HTMLImageElement;
   private haloA!: HTMLElement;
   private haloB!: HTMLElement;
   private badge!: HTMLElement;
@@ -123,6 +124,7 @@ export class Hud {
         <svg class="trail"><path/></svg>
         <div class="halo a"></div><div class="halo b"></div>
         <div class="badge"></div>
+        <img class="hint-part" alt="" hidden/>
         ${ICON.hand}
       </div>
       <div class="tag"></div>
@@ -213,6 +215,7 @@ export class Hud {
     this.hints = r.querySelector('.hints')!;
     this.trail = r.querySelector('.trail path')!;
     this.hand = r.querySelector('.hand')!;
+    this.hintPart = r.querySelector('.hint-part')!;
     this.haloA = r.querySelector('.halo.a')!;
     this.haloB = r.querySelector('.halo.b')!;
     this.badge = r.querySelector('.badge')!;
@@ -598,7 +601,10 @@ export class Hud {
       this.face.set(g, want);
       c.querySelector<HTMLImageElement>('img')!.src = thumb(itemKey(want));
     }
-    const r = c.getBoundingClientRect();
+    const source = this.openGroup === g && want
+      ? this.flyout.querySelector<HTMLElement>(`.variant[data-i="${this.offered(g).indexOf(want)}"]`) : null;
+    if (this.level !== FREE_PLAY) source?.classList.add('is-suggested');
+    const r = (source ?? c).getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
@@ -623,6 +629,8 @@ export class Hud {
     this.hintScreen = null;
     this.badgeAngle = null;
     this.badge.innerHTML = '';
+    this.flyout.querySelector('.is-suggested')?.classList.remove('is-suggested');
+    this.hintPart.hidden = true;
     if (!h) return;
     const v = new THREE.Vector3();
     const at = (fn: (out: THREE.Vector3) => THREE.Vector3) => () => this.stage.project(fn(v));
@@ -642,6 +650,10 @@ export class Hud {
         if (h.problem) this.badge.innerHTML = h.problem === 'short' ? ICON.shortBadge : h.problem === 'reversed' ? ICON.swapBadge : ICON.bypassBadge;
         break;
       case 'drag': {
+        if (this.level.id === 'factory' && !h.part) {
+          this.hintPart.src = thumb(h.kind);
+          this.hintPart.hidden = false;
+        }
         const to = h.to.clone();
         const from = h.part;
         this.hintScreen = {
@@ -654,13 +666,22 @@ export class Hud {
   }
 
   /** Per-frame: move the hand along its little choreography. */
-  updateHints(dt: number, visible: boolean) {
+  updateHints(dt: number, visible: boolean, point: { x: number; y: number } | null = null) {
     const h = this.hint;
-    const show = visible && !!h && !!this.hintScreen;
+    const show = !!point || (visible && !!h && !!this.hintScreen);
     const op = Number(this.hints.style.opacity || 0);
     this.hints.style.opacity = String(THREE.MathUtils.damp(op, show ? 1 : 0, 8, dt));
-    const pulse = show && h?.type === 'drag' && !h.part ? this.groupOf(h.kind)?.id : undefined;
+    const pulse = visible && h?.type === 'drag' && !h.part ? this.groupOf(h.kind)?.id : undefined;
     this.sidebar.querySelectorAll<HTMLElement>('.group').forEach((c) => c.querySelector('.part-btn')!.classList.toggle('is-pulse', c.dataset.group === pulse));
+    this.hints.classList.toggle('is-pointing', !!point);
+    if (point) {
+      this.haloA.classList.remove('is-red', 'is-weak');
+      this.haloA.style.display = '';
+      this.haloA.style.transform = `translate(${point.x}px, ${point.y}px)`;
+      this.hand.style.opacity = '1';
+      this.hand.style.transform = `translate(${point.x + 14}px, ${point.y + 14 + Math.sin(performance.now() / 190) * 5}px) rotate(-12deg)`;
+      return;
+    }
     if (!h || !this.hintScreen) return;
     this.hintT += dt;
     const A = this.hintScreen.a();
@@ -722,6 +743,10 @@ export class Hud {
       hy = A.y + 10;
     }
     // "Too weak" has nothing to press: just the halo and badge at the battery.
+    if (!this.hintPart.hidden) {
+      this.hintPart.style.opacity = String(alpha);
+      this.hintPart.style.transform = `translate(${hx}px, ${hy}px) translate(-50%, -50%)`;
+    }
     this.hand.style.opacity = String(h.type === 'weak' ? 0 : alpha);
     this.hand.style.transform = `translate(${hx}px, ${hy + (1 - press) * -8}px) scale(${1 - press * 0.12}) rotate(-12deg)`;
   }

@@ -132,6 +132,18 @@ export class Pest {
     this.root.traverse((o) => (o.userData.pest = true));
   }
 
+  /** The game can point to the bird once she is on the ground. */
+  get target() {
+    return this.act === 'sneak' || this.act === 'peck' ? this.root.position : null;
+  }
+
+  // At map scale the bird can be just a few pixels tall. Both ends of
+  // her walk must stay readable and outside the controls, even after a pan.
+  private readable(p: THREE.Vector3) {
+    const scale = this.stage.pixelsPerUnit(p);
+    return scale >= 46 && this.stage.inView(p, Math.max(55, scale * 0.95));
+  }
+
   /** Her meshes, for the tap. */
   pickables(): THREE.Object3D[] {
     if (!this.root.visible || this.act === 'flee' || this.act === 'zapped') return [];
@@ -153,6 +165,8 @@ export class Pest {
   }
 
   private leave() {
+    this.body.rotation.z = 0;
+    this.head.rotation.y = 0;
     this.act = 'flee';
     this.t = 0;
     this.from.copy(this.root.position);
@@ -165,16 +179,17 @@ export class Pest {
   private choose(): boolean {
     for (const w of this.world.wires) if (!this.born.has(w)) this.born.set(w, this.clock);
     for (const w of this.born.keys()) if (!this.world.wires.includes(w)) this.born.delete(w);
-    const seen = this.world.wires.filter((w) => this.clock - this.born.get(w)! > 3 && this.stage.inView(w.midpoint(), 120));
+    const seen = this.world.wires.filter((w) => this.clock - this.born.get(w)! > 3 && this.readable(w.midpoint()));
     if (!seen.length) return false;
     const wire = seen[Math.floor(Math.random() * seen.length)];
     // The stretch of wire farthest from any part: she goes for the wire, not for a part.
     const clear = (q: THREE.Vector3) => Math.min(...this.world.parts.map((p) => p.root.position.distanceTo(q) - p.radius));
     const at = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75].map((u) => wire.pointAt(u)).reduce((a, b) => (clear(b) > clear(a) ? b : a));
+    if (!this.readable(at)) return false;
     for (let i = 0; i < 10; i++) {
       const a = Math.random() * Math.PI * 2;
       const land = at.clone().add(new THREE.Vector3(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6));
-      if (!this.stage.inView(land, 90)) continue;
+      if (!this.readable(land) || clear(land) < 0.4) continue;
       this.wire = wire;
       this.at.copy(at).setY(0);
       this.to.copy(land).setY(0);
@@ -211,6 +226,11 @@ export class Pest {
       f.rotation.z = Math.PI / 2 + Math.sin(f.userData.t * 4) * 0.6;
       if (f.userData.t > 6) f.visible = false;
     }
+    if (this.act === 'land' || this.target) {
+      const here = this.act === 'land' ? this.to : this.root.position;
+      if (!this.wire || !this.world.wires.includes(this.wire) || !this.stage.settled ||
+          !this.readable(here) || !this.readable(this.at)) return this.leave();
+    }
     switch (this.act) {
       case 'away': {
         this.wait -= dt;
@@ -233,6 +253,7 @@ export class Pest {
         this.root.position.lerpVectors(this.from, this.to, 1 - (1 - k) ** 2);
         flap(18, 0.9);
         if (k >= 1) {
+          if (!this.allowed()) return this.leave();
           this.act = 'sneak';
           this.t = 0;
           this.from.copy(this.to);
@@ -241,7 +262,6 @@ export class Pest {
         return;
       }
       case 'sneak': {
-        if (!this.wire || !this.world.wires.includes(this.wire)) return this.leave();
         // On tiptoe, slowly, glancing about: about five seconds to the wire.
         fold();
         const toWire = this.at.clone().sub(this.root.position).setY(0);

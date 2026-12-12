@@ -24,7 +24,7 @@ import { glowFor } from './parts/models';
 import { puzzleForSave, type TileGrid } from './parts/tiles';
 import type { Lift } from './parts/more';
 import { Gantry, Lathe, LATHE_SHAFT_AT, RailCart, Reverser, SafetyPress, ShaftMotor, SocketBoard, WireBox, WORKSHOP_MODELS } from './parts/workshop';
-import { StoryMap, blob, v, type Critter, type MapProgress, type NeedSpec, type Phase } from './storymap';
+import { StoryMap, blob, v, type Critter, type MapProgress, type Need, type NeedSpec, type Phase } from './storymap';
 import type { PhraseId } from './voice';
 
 /** Model files the factory needs (each falls back to a code-built stand-in). */
@@ -959,7 +959,7 @@ export class FactoryMap extends StoryMap {
     const gears: PartKind[] = ['smallGear', 'bigGear', 'gear'];
     // One line of work, station by station: each waits for the one before it, and counts once a toy has gone through it.
     add({ critter: get('foreman'), phase: 'day', ask: 'boxAsk', thanks: 'boxHappy', icon: 'bulb', kinds: [], spot: BOX, supply: PANEL_POLE, focus: [get('foreman').home, PANEL.clone(), BOX.clone()], met: () => this.lit, picture: 'factory-bubble-dark-lamp', sticker: 'breaker' });
-    add({ critter: get('worker'), phase: 'day', after: 'foreman', ask: 'cartAsk', thanks: 'cartHappy', icon: 'reverser', kinds: ['reverser'], spot: CART_LEVER, focus: [CART.clone(), CART_LEVER.clone()], met: () => this.toys.length > 0 || this.passed[0] > 0, picture: 'factory-bubble-empty-belt', sticker: 'cart' });
+    add({ critter: get('worker'), phase: 'day', after: 'foreman', ask: 'cartAsk', thanks: 'cartHappy', icon: 'reverser', kinds: ['reverser'], spot: CART_LEVER, supply: CART_POLE, focus: [get('worker').home, CART.clone(), CART_LEVER.clone()], met: () => this.toys.length > 0 || this.passed[0] > 0, sticker: 'cart' });
     add({ critter: get('worker2'), phase: 'day', after: 'worker', ask: 'latheAsk', thanks: 'latheHappy', icon: 'bigGear', kinds: gears, spot: LATHE_SHAFT, more: [{ icon: 'smallGear', kinds: gears, spot: MOTOR_SHAFT }], focus: [LATHE.clone(), MOTOR.clone()], met: () => this.passed[0] > 0, picture: 'factory-bubble-gears', sticker: 'lathe' });
     add({ critter: get('worker3'), phase: 'day', after: 'worker2', ask: 'press2Ask', thanks: 'press2Happy', icon: 'safetyPress', kinds: [], spot: PRESS, focus: [PRESS.clone()], met: () => this.passed[1] > 0, picture: 'factory-bubble-two-hands', sticker: 'press' });
     add({ critter: get('worker4'), phase: 'day', after: 'worker3', ask: 'plugAsk', thanks: 'plugHappy', icon: 'robotArm', kinds: [], spot: BOARD, focus: [ROBOT.clone(), BOARD.clone()], met: () => this.passed[2] > 0, picture: 'factory-bubble-triangle-plug', sticker: 'robot' });
@@ -992,6 +992,24 @@ export class FactoryMap extends StoryMap {
   protected extraHint(): Hint | null {
     const n = this.focused && !this.focused.done && this.isNow(this.focused) ? this.focused : this.current();
     return n ? this.stationHint(n.critter.name) : null;
+  }
+
+  /** Show where the load went, including on a narrow screen after wiring close up. */
+  protected resultView(n: Need) {
+    if (n.ask !== 'cartAsk') return super.resultView(n);
+    return [v(LINE_START - 3, LINE_Z - 2.5), v(LINE_START + 7.5, CART.z + 2)];
+  }
+
+  /** Keep the next action legible after the narration ends, including with sound off. */
+  get cartAction(): string {
+    if (this.transitioning || this.focused?.ask !== 'cartAsk' || this.focused.done) return '';
+    if (this.toys.length || this.passed[0]) return 'Заготовки на ленте';
+    const lever = this.on(CART_LEVER, ['reverser']) as Reverser | undefined;
+    if (!lever?.seated) return 'Поставь рычаг у рельсов';
+    const joined = ['a', 'b'].filter(key => this.world.wired(lever.terminal(key), this.cart.terminal(key))).length;
+    if (joined < 2) return joined ? 'Протяни второй провод' : 'Соедини рычаг с рельсами';
+    if (this.cart.x > 3.5) return lever.pos === -1 ? 'Тележка едет на склад' : 'Нажми оранжевую стрелку';
+    return lever.pos === 1 ? 'Тележка едет к ленте' : 'Нажми зелёную стрелку';
   }
 
   private stationHint(name: string): Hint | null {
