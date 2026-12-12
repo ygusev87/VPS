@@ -2,7 +2,7 @@
 // first, then the next missing connection of the level's loop.
 import * as THREE from 'three';
 import type { Level } from './levels';
-import { PARAMS } from './circuit/solver';
+import { PARAMS, solveCircuit } from './circuit/solver';
 import type { Part, PartKind, Terminal } from './parts/base';
 import { ButtonPanel } from './parts/extra';
 import { Reverser, SafetyPress, WireBox } from './parts/workshop';
@@ -82,8 +82,13 @@ export function problemHint(world: World, keep?: Set<Wire>): Hint | null {
   // 1. Short circuit: "+" and "−" of a battery joined with nothing in between.
   if (r.shorted.size) {
     const battery = world.parts.find((p) => [...r.shorted].some((id) => partIdOf(id) === p.id)) ?? null;
+    // When a diode has one leg on both poles, prefer keeping its correct
+    // direct connection. The solver can still remove it if necessary.
+    const correct = !keep && battery && isBattery(battery) ? world.wires.filter(w =>
+      [w.a, w.b].some(t => t && isPolar(t.part) && w.touches(battery.terminal(t.key)))) : [];
+    const protect = keep ?? (correct.length ? new Set(correct) : undefined);
     const wire =
-      world.culprit((res) => res.shorted.size === 0, world.wires, keep, 'short') ??
+      world.culprit((res) => res.shorted.size === 0, world.wires, protect, 'short') ??
       (battery ? newestOf(touching(battery)) : undefined) ??
       null;
     if (wire) return { type: 'tapWire', wire, at: battery, problem: 'short', phrase: batteriesFight(world) ? 'batteryFight' : 'short', u: clearSpot(world, wire) };
@@ -131,6 +136,21 @@ export function problemHint(world: World, keep?: Set<Wire>): Hint | null {
       if (!world.wiresAt(sw.terminal('a')).length || !world.wiresAt(sw.terminal('b')).length) continue;
       const shut = world.trial((e) => (e.id === el.id ? { ...e, closed: true } : e));
       if (!shut.shorted.size) continue;
+      // If one side is a reversed LED's direct battery lead, remove that
+      // lead first. Removing the button's return would ask for it back.
+      if (!keep) {
+        const ends = sw.terminals;
+        const poles = sources(world);
+        for (const p of world.parts.filter(isPolar)) {
+          for (const leg of p.terminals) {
+            if (!ends.some(t => world.wired(t, leg))) continue;
+            const wire = world.wiresAt(leg).find(w => !w.fixed && poles.some(q => w.touches(leg.key === 'a' ? q.minus : q.plus)));
+            if (wire && !world.result?.elements.get(p.id)?.level) {
+              return { type: 'tapWire', wire, at: p, problem: 'reversed', phrase: reversedPhrase(p), u: clearSpot(world, wire) };
+            }
+          }
+        }
+      }
       const newest = (t: Terminal) => Math.max(-1, ...world.wiresAt(t).map((w) => world.wires.indexOf(w)));
       const t = newest(sw.terminal('a')) > newest(sw.terminal('b')) ? sw.terminal('a') : sw.terminal('b');
       const wire = newestOf(world.wiresAt(t).filter((w) => !keep?.has(w))) ?? newestOf(world.wiresAt(sw.terminal('a')).concat(world.wiresAt(sw.terminal('b'))));
@@ -261,6 +281,17 @@ export function sandboxHint(world: World): Hint | null {
   if (!srcs.length) {
     return loads.length ? { type: 'drag', kind: 'battery', to: freeSpot(world), phrase: 'needBattery' } : null;
   }
+  // A panel has its own battery. A lead from an external battery directly
+  // onto its outputs confuses polarity hints for a lamp on that same rail.
+  const panelBridge = world.wires.find(w => {
+    if (!w.b || w.fixed) return false;
+    const panel = isBattery(w.a.part) ? w.b.part : isBattery(w.b.part) ? w.a.part : null;
+    return panel instanceof ButtonPanel && loads.some(p => isPolar(p) && !activeAt(p.kind, p.state.level) &&
+      p.terminals.some(t => [...reach(world, t)].some(q => q.part === panel)));
+  });
+  if (panelBridge) {
+    return { type: 'tapWire', wire: panelBridge, at: panelBridge.a.part, problem: 'wrong', phrase: 'wrongWire', u: clearSpot(world, panelBridge) };
+  }
   for (let i = loads.length - 1; i >= 0; i--) {
     const p = loads[i];
     if (p.state.level !== 0 && Math.abs(p.state.level) > 0.05) continue;
@@ -294,7 +325,14 @@ export function sandboxHint(world: World): Hint | null {
         const far = reach(world, off);
         // The other side already goes somewhere: straight to a pole, or round through gadgets to the other pole.
         const other = poleOf(world, off, p, plus, minus);
-        if (far.has(plus) || far.has(minus) || other === (toPlus ? 'minus' : 'plus')) continue;
+        if (far.has(plus) || far.has(minus) || other === (toPlus ? 'minus' : 'plus')) {
+          // An open button masks a reversed diode until pressed.
+          if (isPolar(p) && (on.key === 'a') !== toPlus && near.has(toPlus ? plus : minus) && far.has(toPlus ? minus : plus)) {
+            const wire = world.wiresAt(on).filter(w => !w.fixed).at(-1);
+            if (wire) return { type: 'tapWire', wire, at: p, problem: 'reversed', phrase: reversedPhrase(p), u: clearSpot(world, wire) };
+          }
+          continue;
+        }
         // A polar part already started the wrong way: undo that wire first.
         if (isPolar(p) && (on.key === 'a') !== toPlus) {
           const wire = world.wiresAt(on).at(-1);
@@ -328,7 +366,49 @@ export function sandboxHint(world: World): Hint | null {
     const fromB = looseEnd(world, p, b, reach(world, b));
     if (fromB) return { type: 'connect', from: fromB, to: minus, phrase: src instanceof ButtonPanel ? 'toPair' : 'toMinus' };
   }
-  return magnetHint(world) ?? crankHint(world) ?? beamHint(world) ?? switchHint(world);
+  return magnetHint(world) ?? crankHint(world) ?? beamHint(world) ?? switchHint(world)
+    ?? splitSourceHint(world, loads, srcs);
+}
+
+/** Two sources can hold both legs at the same voltage without a direct
+ * bypass. Simulate a single reroute before suggesting a cut. */
+function splitSourceHint(world: World, loads: Part[], srcs: Source[]): Hint | null {
+  if (world.wires.length > 20) return null;
+  const working = loads.filter(p => activeAt(p.kind, p.state.level));
+  for (const p of loads) {
+    if (p.terminals.length !== 2 || Math.abs(p.state.level) > 0.05) continue;
+    for (const leg of p.terminals) {
+      const [wire, other] = world.wiresAt(leg);
+      if (!wire || other || wire.fixed) continue;
+      const opposite = p.terminals.find(t => t !== leg)!;
+      const side = reach(world, opposite);
+      for (const { plus, minus, part } of srcs) {
+        if (side.has(plus) === side.has(minus)) continue;
+        const to = side.has(plus) ? minus : plus;
+        if (wire.touches(to) || leg.shape !== to.shape) continue;
+        // On a parallel branch the two far terminals are already connected
+        // to each other. Try completing their common return before any cut.
+        if (!isPolar(p) && LOADS.includes((wire.a === leg ? wire.b! : wire.a).part.kind) && isBattery(part)) {
+          const trial = solveCircuit([...world.elements(), { kind: 'wire', id: 'trial', a: leg.id, b: to.id }]);
+          if (!trial.shorted.size && [...working, p].every(q => activeAt(q.kind, trial.elements.get(q.id)?.level ?? 0))) {
+            return { type: 'connect', from: leg, to, phrase: to === plus ? 'toPlus' : 'toMinus' };
+          }
+        }
+        if (srcs.length < 2) continue;
+        const els = world.elements({ skipWire: wire });
+        els.push({ kind: 'wire', id: wire.id, a: leg.id, b: to.id });
+        if (part instanceof ButtonPanel) {
+          const i = part.outputs().findIndex(pair => pair[0] === plus);
+          const key = els.find(e => e.id === `${part.id}#${i}`);
+          if (key) key.closed = true;
+        }
+        const r = solveCircuit(els);
+        if (r.shorted.size || ![...working, p].every(q => activeAt(q.kind, r.elements.get(q.id)?.level ?? 0))) continue;
+        return { type: 'tapWire', wire, at: p, problem: 'wrong', phrase: 'wrongWire', u: clearSpot(world, wire) };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -366,6 +446,10 @@ function reach(world: World, t: Terminal, cut?: Set<Wire>, besides?: Part): Set<
   while (stack.length) {
     const x = stack.pop()!;
     const next: Terminal[] = through(x.part) ? [...x.part.terminals] : [];
+    // All three output pairs return through one internal negative rail.
+    if (x.part instanceof ButtonPanel && x.key.startsWith('m')) {
+      for (const [, negative] of x.part.outputs()) next.push(negative);
+    }
     for (const w of world.wires) {
       if (!w.b || cut?.has(w)) continue;
       if (w.a === x) next.push(w.b);
