@@ -3,6 +3,7 @@
 // closes, the light fills the wires from the battery's "+" round the loop.
 import * as THREE from 'three';
 import type { Footprint, Terminal } from './parts/base';
+import { PLATE_TOP } from './parts/kit';
 import { C, WIRE_COLORS } from './theme';
 
 const RADIUS = 0.05;
@@ -31,8 +32,8 @@ export class Wire {
   static focus: Wire | null = null;
   /** Bodies on the table (world rectangles, margin included) that wires go round. */
   static obstacles: Footprint[] = [];
-  /** Changes whenever an obstacle moves, so wires re-route. */
-  static obstacleKey = '';
+  /** Low boards are crossed on top, unlike the tall bodies. */
+  static plates: Footprint[] = [];
   /** Tidy mode: wires lay themselves out in straight runs with right-angle bends. */
   static neat = false;
   /** Table cells each tidy wire runs along, so the next one picks a free lane. */
@@ -290,6 +291,25 @@ export class Wire {
       for (const p of pts) if (p.y < 0.15) p.y += 0.04;
       this.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     }
+    // Lift the cable smoothly over each low board, even on a hand-laid or tidy route.
+    const plates = Wire.plates.filter(r => pts.some((p, i) => {
+      const q = pts[i + 1] ?? p;
+      return Math.min(p.x, q.x) < r.x1 + 0.6 && Math.max(p.x, q.x) > r.x0 - 0.6 &&
+        Math.min(p.z, q.z) < r.z1 + 0.6 && Math.max(p.z, q.z) > r.z0 - 0.6;
+    }));
+    if (plates.length) {
+      const path = this.curve.getSpacedPoints(Math.min(320, Math.max(32, Math.ceil(this.curve.getLength() * 10))));
+      let changed = false;
+      for (const p of path.slice(1, -1)) {
+        if (p.y >= PLATE_TOP + RADIUS + 0.03) continue;
+        for (const rect of plates) {
+          const d = Math.max(rect.x0 - p.x, p.x - rect.x1, rect.z0 - p.z, p.z - rect.z1);
+          const floor = RADIUS + 0.03 + PLATE_TOP * (1 - THREE.MathUtils.smoothstep(d, 0.09, 0.52));
+          if (p.y < floor) { p.y = floor; changed = true; }
+        }
+      }
+      if (changed) this.curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+    }
     this.length = this.curve.getLength();
     const segs = Math.max(24, Math.min(110, Math.round(this.length * 14)));
     const r = RADIUS * Math.min(1, this.grow) * (this.dying ? this.fade : 1) * (this.alert ? 1.7 : 1);
@@ -363,7 +383,11 @@ export class Wire {
     const z0 = Math.min(this.p0.z, this.p3.z) - M;
     const z1 = Math.max(this.p0.z, this.p3.z) + M;
     let k = '';
-    for (const r of Wire.obstacles) if (r.x1 > x0 && r.x0 < x1 && r.z1 > z0 && r.z0 < z1) k += `${r.x0.toFixed(2)},${r.z0.toFixed(2)};`;
+    for (const rects of [Wire.obstacles, Wire.plates]) {
+      for (const r of rects) if (r.x1 > x0 && r.x0 < x1 && r.z1 > z0 && r.z0 < z1)
+        k += `${r.x0.toFixed(2)},${r.z0.toFixed(2)},${r.x1.toFixed(2)},${r.z1.toFixed(2)};`;
+      k += '|';
+    }
     return k;
   }
 

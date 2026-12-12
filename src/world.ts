@@ -169,6 +169,7 @@ export class World {
   clear() {
     for (const w of this.loose) w.group.removeFromParent();
     this.loose.clear();
+    Wire.lanes.clear();
     for (const w of [...this.wires]) {
       this.wires.splice(this.wires.indexOf(w), 1);
       w.group.removeFromParent();
@@ -349,17 +350,18 @@ export class World {
   private updateObstacles() {
     const M = 0.2;
     const rects = [];
-    const key: string[] = [];
+    const plates = [];
     for (const p of this.parts) {
+      const { x, z } = p.root.position;
+      const plate = p.turned(p.plateRect());
+      plates.push({ x0: x + plate.x0, x1: x + plate.x1, z0: z + plate.z0, z1: z + plate.z1 });
       const raw = p.footprint();
       if (!raw) continue;
       const f = p.turned(raw);
-      const { x, z } = p.root.position;
       rects.push({ x0: x + f.x0 - M, x1: x + f.x1 + M, z0: z + f.z0 - M, z1: z + f.z1 + M });
-      key.push(`${x.toFixed(2)},${z.toFixed(2)},${p.root.rotation.y.toFixed(2)}`);
     }
     Wire.obstacles = rects;
-    Wire.obstacleKey = key.join(';');
+    Wire.plates = plates;
   }
 
   /** Keep a part within reach on the endless table. */

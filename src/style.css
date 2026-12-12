@@ -1858,3 +1858,72 @@ body.on-map .traces {
   transform: translateX(-50%);
   z-index: 2;
 }
+
+/* The machine cards show the cause and the result with the actual toy models. */
+.mach-card { display: grid; grid-template-rows: 1fr auto; aspect-ratio: 1; }
+.mach-card .mach-model {
+  display: block;
+  position: relative;
+  width: 100%;
+  background: radial-gradient(ellipse at 50% 100%, #fffefa, #e5f4f1);
+}
+.mach-card:nth-child(3n + 2) .mach-model { background: linear-gradient(#f8e6c5, #fff8e9); }
+.mach-card:nth-child(3n) .mach-model { background: linear-gradient(#e3e7f5, #f7f5ff); }
+.mach-card .mach-model img { position: absolute; width: 39%; height: 57%; top: 10%; left: 1%; padding: 0; opacity: 1; }
+.mach-card .mach-model img:nth-child(2) { left: 60%; }
+.mach-card .mach-model img:last-child { top: 24%; left: 19%; width: 62%; height: 75%; filter: drop-shadow(0 3px 2px #563c2220); }
+.mach-card .mach-photo { position: absolute; inset: 0; height: calc(100% - 36px); }
+.mach-card .mach-title {
+  grid-row: 2;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: white;
+  padding: 2px 5px;
+  min-height: 36px;
+  color: var(--navy);
+  font: 700 14px/1.07 var(--cond);
+}
+.sheet-body h3 { color: var(--navy); font-size: 16px; margin: 16px 0 9px; }
+.sheet-body small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.sheet-body h3 small { margin-left: 6px; }
+.sheet-close { z-index: 2; }
+.album-sheet .maps-card, .mach-sheet .maps-card { display: flex; flex-direction: column; overflow: hidden; }
+.sheet .maps-card h2 { margin-right: 32px; flex: none; }
+.sheet .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 3px; }
+.album-cover { position: sticky; top: -3px; z-index: 1; background: var(--card); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.album-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.album-tab { display: grid; place-items: center; padding: 2px; border-radius: 12px; background: #f0e6d7; border: 2px solid transparent; }
+.album-tab img { width: 40px; height: 40px; object-fit: contain; }
+.album-tab .sticker-emoji { font-size: 29px; line-height: 40px; }
+.album-tab[aria-pressed=true] { border-color: var(--teal); background: #fff; }
+.album-tab[aria-pressed=true] small { color: var(--teal-deep); }
+.sticker-tip, .inv-notice { color: var(--navy); font: 600 15px/1.2 var(--cond); }
+.sticker-tip:not(:empty) { padding: 8px 0 2px; }
+.inv-notice:not(:empty) { padding-bottom: 10px; }
+.sticker:not(.is-got) img, .sticker:not(.is-got) .sticker-emoji { filter: grayscale(.8) opacity(.53); }
+.inv-open { width: 100%; height: 100%; display: block; padding: 0; }
+.inv-star, .inv-del { width: 36px; height: 36px; }
+.inv-star {
+  position: absolute; top: 6px; left: 6px;
+  border-radius: 50%;
+  font-size: 24px;
+  background: #fffaf2ed;
+  color: var(--navy);
+  border: 1px solid var(--line);
+}
+.inv-star[aria-pressed=true] { color: white; background: #d18406; }
+@media (max-width: 400px) {
+  .sheet .maps-card { padding: 14px 10px; }
+  .sheet .maps-card h2 { font-size: 16px; margin-left: 5px; }
+  .sheet .sheet-sub { font-size: 12px; }
+  .sheet .inv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .album-tabs { gap: 3px; }
+  .album-tab small { font-size: 11px; }
+  .album-tab { padding: 1px; }
+  .album-tab img { width: 34px; }
+  .sheet .sticker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+}
+@media (max-width: 354px) {
+  .brand-text h1 { font-size: 14px; letter-spacing: .06em; }
+}

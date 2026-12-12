@@ -38,17 +38,27 @@ export function renderThumbs(items: { kind: PartKind; color?: LightColor }[]): v
       // Let springs and glows settle.
       for (let i = 0; i < 40; i++) part.update(0.05);
       scene.add(part.root);
-      // Frame the solid parts only; glow sprites would push the camera away.
+      // Include bases and posts. Neither is guaranteed to cast a shadow.
       const box = new THREE.Box3();
       part.root.updateMatrixWorld(true);
       part.root.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (m.isMesh && m.castShadow) box.expandByObject(m);
+        if (!m.isMesh || !m.visible || (!m.castShadow && !m.userData.plate && !Array.isArray(m.material) && m.material.transparent)) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld));
       });
       const center = box.getCenter(new THREE.Vector3());
-      const r = box.getSize(new THREE.Vector3()).length() / 2;
+      if (box.isEmpty()) box.setFromObject(part.root).getCenter(center);
       const dir = new THREE.Vector3(0.25, 0.75, 1).normalize();
-      camera.position.copy(center).addScaledVector(dir, r / Math.sin(THREE.MathUtils.degToRad(14)) * 0.78);
+      const right = new THREE.Vector3().crossVectors(camera.up, dir).normalize();
+      const up = new THREE.Vector3().crossVectors(dir, right);
+      const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.96;
+      let distance = 1;
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+        const corner = new THREE.Vector3(x, y, z).sub(center);
+        distance = Math.max(distance, corner.dot(dir) + Math.max(Math.abs(corner.dot(right)), Math.abs(corner.dot(up))) / slope);
+      }
+      camera.position.copy(center).addScaledVector(dir, distance);
       camera.lookAt(center);
       renderer.render(scene, camera);
       const url = renderer.domElement.toDataURL('image/png');

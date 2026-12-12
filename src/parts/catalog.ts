@@ -148,7 +148,7 @@ export const GROUPS: CatalogGroup[] = [
   },
   {
     id: 'vehicles',
-    name: 'Машины',
+    name: 'Транспорт',
     items: [
       { kind: 'track', name: 'Гоночная трасса', say: 'track' },
       { kind: 'firetruck', name: 'Пожарная машина', say: 'firetruck' },

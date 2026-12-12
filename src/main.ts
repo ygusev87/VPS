@@ -24,7 +24,7 @@ import { blowWind, Pinwheel } from './parts/wind';
 import { Belt, interact, Laser, Launcher, Magnet, Mirror, tracePath } from './parts/chain';
 import { Album, type Sticker } from './album';
 import { Shelf } from './shelf';
-import { deleteInvention, loadInventions, saveInvention } from './inventions';
+import { deleteInvention, loadInventions, saveInvention, toggleFavorite } from './inventions';
 import { capture, keepPlace, placeKept, restore, snapshot, type Invention } from './saves';
 import { FireTruck, Helicopter, RaceTrack, TrafficLight } from './parts/fun';
 import { Dynamo } from './parts/more';
@@ -256,7 +256,10 @@ const shelf = new Shelf(album, {
   onSticker: (st, got) => {
     sfx.unlock();
     sfx.pop();
-    voice.say(got ? st.say : 'stickerLocked', 0);
+    const machine = MACHINES.find(m => st.id === 'machine:' + m.id);
+    const how = machine?.intro ?? (st.id.startsWith('farm:') ? 'farmIntro' : st.id.startsWith('city:') ? 'cityIntro'
+      : st.id.startsWith('factory:') ? 'factoryMove' : st.id === 'chain' ? 'stChain' : 'stickerLocked');
+    voice.say(got ? st.say : how, 0);
   },
   onAlbum: () => {
     sfx.unlock();
@@ -273,12 +276,17 @@ const shelf = new Shelf(album, {
     const inv = capture(world, tablePicture());
     if (!inv || !saveInvention(inv)) {
       sfx.noPower();
-      voice.say('inventionsEmpty', 0);
-      return false;
+      if (!inv) voice.say('inventionsEmpty', 0);
+      return inv ? 'full' : 'empty';
     }
     sfx.star();
     voice.say('saved', 0);
-    return true;
+    return 'saved';
+  },
+  onFavorite: id => {
+    const ok = toggleFavorite(id);
+    if (ok) sfx.pop();
+    return ok;
   },
   onLoad: (inv) => {
     sfx.unlock();
