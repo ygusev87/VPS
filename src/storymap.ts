@@ -127,6 +127,8 @@ export interface Need extends Slot {
    * and its ring unless set (the farm's dog is far from the fox's button).
    */
   focus?: THREE.Vector3[];
+  /** The actual supply for a prewired station can be farther than another pole. */
+  supply?: THREE.Vector3;
   done: boolean;
   /** Seconds the need has been met in a row. */
   held: number;
@@ -344,7 +346,9 @@ export abstract class StoryMap {
     this.build(saved);
     // Sprites faded right out (bubbles, hearts, spray, smoke) cost a draw each: they are hidden instead.
     this.scenery.traverse((o) => (o as THREE.Sprite).isSprite && this.sprites.push(o as THREE.Sprite));
-    this.setPhase('day');
+    // A fresh or resumed visit already has a subject. A delayed overview
+    // would overwrite it while the child is looking for the first part.
+    this.setPhase('day', false);
     this.refocus(true);
   }
 
@@ -425,7 +429,7 @@ export abstract class StoryMap {
 
   /** The "repeat" button: who needs help now, and a look at them. */
   replay() {
-    const n = this.current();
+    const n = this.helping() ?? this.current();
     if (!n) return this.hooks.say(this.intro);
     this.askOut(n);
     this.refocus();
@@ -433,7 +437,7 @@ export abstract class StoryMap {
 
   /** Bring the next one, their ring and the nearest power into view, close up. */
   refocus(instant = false) {
-    const n = this.current();
+    const n = this.helping() ?? this.current();
     this.focused = n;
     if (n) this.hooks.focus?.(this.view(n), instant);
   }
@@ -461,8 +465,8 @@ export abstract class StoryMap {
   }
 
   private view(n: Need): THREE.Vector3[] {
-    const src = this.nearestSource(n.spot);
-    const pts = [...(n.focus ?? [n.critter.home, ...slots(n).map((s) => s.spot)]), ...(src ? [src.root.position] : [])];
+    const supply = n.supply ?? this.nearestSource(n.spot)?.root.position;
+    const pts = [...(n.focus ?? [n.critter.home, ...slots(n).map((s) => s.spot)]), ...(supply ? [supply] : [])];
     return pts.flatMap((p) => [p.clone().add(v(-2, -2.6)), p.clone().add(v(2, 1.8))]);
   }
 
@@ -750,13 +754,13 @@ export abstract class StoryMap {
 
   // ───────────────────────── Story ─────────────────────────
 
-  protected setPhase(p: Phase) {
+  protected setPhase(p: Phase, overview = true) {
     this.phase = p;
     this.phaseT = 0;
     this.moods();
     this.phaseBegins(p);
     if (p === 'done') this.hooks.done();
-    else setTimeout(() => !this.gone && this.overview(), 1200);
+    else if (overview) setTimeout(() => !this.gone && this.phase === p && this.overview(), 1200);
   }
 
   /** Asking while a need of this part of the day waits; happy once one is met. */

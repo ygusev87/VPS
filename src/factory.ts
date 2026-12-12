@@ -320,6 +320,16 @@ export class FactoryMap extends StoryMap {
   private layBuilding() {
     const pole = (at: THREE.Vector3) => this.poles.get(at)!;
     this.layChain(pole(PANEL_POLE), [this.box, this.panel]);
+    // The outgoing lead turns back to a panel on the left. Take it north
+    // around the open door instead of crossing a playable tile.
+    const out = this.box.terminal('b');
+    const lead = this.world.wiresAt(out).find(w => w.fixed);
+    if (lead) {
+      const margin = (this.box.grid.w / 2 + 1) * this.box.root.scale.x;
+      const north = BOX.z - margin;
+      const bends = [v(BOX.x + margin, north), v(BOX.x - margin, north)];
+      lead.route = lead.a === out ? bends : bends.reverse();
+    }
     this.layChain(pole(LATHE_POLE), [this.motor]);
     this.layChain(pole(PRESS_POLE), [this.press]);
     for (const [at, board] of [[ROBOT_POLE, this.board], [WELD_POLE, this.board2]] as const) {
@@ -862,14 +872,14 @@ export class FactoryMap extends StoryMap {
     const add = (n: NeedSpec) => this.addNeed(n);
     const gears: PartKind[] = ['smallGear', 'bigGear', 'gear'];
     // One line of work, station by station: each waits for the one before it, and counts once a toy has gone through it.
-    add({ critter: get('foreman'), phase: 'day', ask: 'boxAsk', thanks: 'boxHappy', icon: 'bulb', kinds: [], spot: BOX, focus: [PANEL.clone(), BOX.clone()], met: () => this.lit, picture: 'factory-bubble-dark-lamp', sticker: 'breaker' });
+    add({ critter: get('foreman'), phase: 'day', ask: 'boxAsk', thanks: 'boxHappy', icon: 'bulb', kinds: [], spot: BOX, supply: PANEL_POLE, focus: [get('foreman').home, PANEL.clone(), BOX.clone()], met: () => this.lit, picture: 'factory-bubble-dark-lamp', sticker: 'breaker' });
     add({ critter: get('worker'), phase: 'day', after: 'foreman', ask: 'cartAsk', thanks: 'cartHappy', icon: 'reverser', kinds: ['reverser'], spot: CART_LEVER, focus: [CART.clone(), CART_LEVER.clone()], met: () => this.toys.length > 0 || this.passed[0] > 0, picture: 'factory-bubble-empty-belt', sticker: 'cart' });
     add({ critter: get('worker2'), phase: 'day', after: 'worker', ask: 'latheAsk', thanks: 'latheHappy', icon: 'bigGear', kinds: gears, spot: LATHE_SHAFT, more: [{ icon: 'smallGear', kinds: gears, spot: MOTOR_SHAFT }], focus: [LATHE.clone(), MOTOR.clone()], met: () => this.passed[0] > 0, picture: 'factory-bubble-gears', sticker: 'lathe' });
     add({ critter: get('worker3'), phase: 'day', after: 'worker2', ask: 'press2Ask', thanks: 'press2Happy', icon: 'safetyPress', kinds: [], spot: PRESS, focus: [PRESS.clone()], met: () => this.passed[1] > 0, picture: 'factory-bubble-two-hands', sticker: 'press' });
     add({ critter: get('worker4'), phase: 'day', after: 'worker3', ask: 'plugAsk', thanks: 'plugHappy', icon: 'robotArm', kinds: [], spot: BOARD, focus: [ROBOT.clone(), BOARD.clone()], met: () => this.passed[2] > 0, picture: 'factory-bubble-triangle-plug', sticker: 'robot' });
     add({ critter: this.lorry, phase: 'day', after: 'worker4', ask: 'hoistAsk', thanks: 'hoistHappy', icon: 'reverser', kinds: ['reverser'], spot: HOIST_LEVER, focus: [HOIST.clone(), HOIST_LEVER.clone(), LORRY.clone()], met: () => this.loaded >= 1, picture: 'factory-bubble-box-lorry', sticker: 'lorry' });
     // The evening shift.
-    add({ critter: get('worker5'), phase: 'evening', ask: 'storeAsk', thanks: 'storeHappy', icon: 'bulb', kinds: [], spot: EVE_BOX, focus: [EVE_BOX.clone(), EVE_PANEL.clone()], met: () => this.eveLit, picture: 'factory-bubble-dark-lamp', sticker: 'store' });
+    add({ critter: get('worker5'), phase: 'evening', ask: 'storeAsk', thanks: 'storeHappy', icon: 'bulb', kinds: [], spot: EVE_BOX, supply: EVE_BOX_POLE, focus: [get('worker5').home, EVE_BOX.clone(), EVE_PANEL.clone()], met: () => this.eveLit, picture: 'factory-bubble-dark-lamp', sticker: 'store' });
     add({ critter: get('worker6'), phase: 'evening', after: 'worker5', ask: 'gantryAsk', thanks: 'gantryHappy', icon: 'reverser', kinds: ['reverser'], spot: MOVE_LEVER, more: [{ icon: 'reverser', kinds: ['reverser'], spot: LIFT_LEVER }], focus: [MOVE_LEVER.clone(), LIFT_LEVER.clone(), v(GANTRY_AT.x - 5.5, EVE_Z), DROP.clone()], met: () => this.eveToys.length > 0 || this.evePassed[0] > 0, picture: 'factory-bubble-coil', sticker: 'gantry' });
     add({ critter: get('worker7'), phase: 'evening', after: 'worker6', ask: 'paintAsk2', thanks: 'paintHappy2', icon: 'paintBooth', kinds: [], spot: PIPES, focus: [TANK.clone(), PIPES.clone(), BOOTH.clone()], met: () => this.evePassed[0] > 0, picture: 'factory-bubble-gray-toy', sticker: 'paint' });
     add({ critter: get('worker8'), phase: 'evening', after: 'worker7', ask: 'grinderAsk', thanks: 'grinderHappy', icon: 'smallGear', kinds: gears, spot: GRIND_SHAFT, more: [{ icon: 'bigGear', kinds: gears, spot: GMOTOR_SHAFT }], focus: [GRINDER.clone(), GMOTOR.clone()], met: () => this.evePassed[1] > 0, picture: 'factory-bubble-gears-fast', sticker: 'grinder' });

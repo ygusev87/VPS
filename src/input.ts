@@ -78,6 +78,10 @@ export class Input {
     return this.mode.kind === 'drag-part' ? this.mode.part : null;
   }
 
+  get touching() {
+    return this.pointers.size > 0;
+  }
+
   get busy() {
     return this.mode.kind !== 'idle' && this.mode.kind !== 'pan' && this.mode.kind !== 'pinch';
   }

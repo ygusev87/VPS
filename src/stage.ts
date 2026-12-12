@@ -461,6 +461,12 @@ export class Stage {
     this.placeCamera();
   }
 
+  /** Freeze an auto-frame before picking so the post stays under the finger. */
+  stopFraming() {
+    this.goalTarget.copy(this.target);
+    this.goalDistance = this.distance;
+  }
+
   /** When the child last moved the view themself (a pan, a pinch, the wheel, the zoom buttons). */
   ownLook = 0;
 

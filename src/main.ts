@@ -92,7 +92,15 @@ window.addEventListener('resize', () => drawTraces(traces));
 let lastWide = innerWidth > innerHeight;
 window.addEventListener('resize', () => {
   const wide = innerWidth > innerHeight;
-  if (wide !== lastWide) setTimeout(() => frameParts(), 350);
+  if (wide !== lastWide) {
+    const scene = sceneId;
+    const turn = performance.now();
+    setTimeout(() => {
+      if (scene !== sceneId || input.touching || input.busy || lastTouch > turn || stage.ownLook > turn) return;
+      if (map) map.refocus(true);
+      else frameParts();
+    }, 350);
+  }
   lastWide = wide;
 });
 
@@ -385,7 +393,7 @@ function watchStickers(dt: number) {
 
 /** The camera operator glances at things that happen off screen, unless a finger is busy. */
 function glance(at: THREE.Vector3) {
-  if (performance.now() - lastTouch < 2500 || input.busy) return;
+  if (performance.now() - lastTouch < 2500 || input.busy || input.touching) return;
   stage.glance(at);
 }
 
@@ -409,6 +417,14 @@ const input = new Input(stage, world, {
   onTouch: () => {
     sfx.unlock();
     lastTouch = performance.now();
+    if (map) stage.stopFraming();
+  },
+  onViewMoved: () => {
+    lastTouch = performance.now();
+    if (map) {
+      mapFocus = null;
+      viewAsks++;
+    }
   },
   preferredWire: () => hintedWire(),
   grabTap: (x, y) => !!map?.grabTap(x, y),
@@ -553,6 +569,7 @@ async function startMap(name: MapName, fresh = false) {
     look: (at) => setTimeout(() => map === m && glance(at), 1200),
     // The reward close up for three seconds, then back to where the child was (unless the view has moved on).
     result: (pts) => {
+      if (input.touching || input.busy) return;
       const back = stage.viewGoal();
       stage.frame(pts, false, mapPpu());
       const shown = stage.viewGoal();
@@ -560,7 +577,7 @@ async function startMap(name: MapName, fresh = false) {
       setTimeout(() => {
         // Not if the child (or the map) has asked to look somewhere else since.
         const now = stage.viewGoal();
-        if (map !== m || input.busy || mapFocus || viewAsks !== asks || performance.now() - lastTouch < 3000) return;
+        if (map !== m || input.busy || input.touching || mapFocus || viewAsks !== asks || performance.now() - lastTouch < 3000) return;
         if (now.target.distanceTo(shown.target) > 0.2 || Math.abs(now.distance - shown.distance) > 0.2) return;
         stage.easeTo(back.target, back.distance);
       }, 3200);
@@ -1308,7 +1325,7 @@ function frame(now: number) {
     map.carrying = input.carried?.kind ?? null;
     map.update(dt);
     // The camera moves on to the next animal once the finger is off the table.
-    if (mapFocus && performance.now() - lastTouch > 1200 && !input.busy) {
+    if (mapFocus && performance.now() - lastTouch > 1200 && !input.busy && !input.touching) {
       stage.frame(mapFocus, false, mapPpu());
       mapFocus = null;
     }

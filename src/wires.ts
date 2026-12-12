@@ -221,7 +221,7 @@ export class Wire {
       const n = v.length();
       return p.clone().addScaledVector(n > 1e-4 ? v.divideScalar(n) : dir, Math.min(along, n * 0.4)).setY(y);
     };
-    const tidy = Wire.neat && this.b ? neatRoute(p0, p3, Wire.obstacles, this.id) : null;
+    const tidy = Wire.neat && this.b && !(this.fixed && this.route.length) ? neatRoute(p0, p3, Wire.obstacles, this.id) : null;
     const corners = tidy ? [] : this.route.length ? laid(p0, p3, this.route, Wire.obstacles) : d < 1.8 ? [] : route(p0, p3, Wire.obstacles);
     this.clipAt = tidy ? tidy.slice(1, -1) : this.route.map((r) => ({ x: r.x, z: r.z }));
 
