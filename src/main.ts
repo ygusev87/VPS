@@ -23,6 +23,8 @@ import { fitGear, fitPipe, Gear, Pipe, Press, runPipes, turnGears } from './part
 import { blowWind, Pinwheel } from './parts/wind';
 import { Belt, interact, Laser, Launcher, Magnet, Mirror, tracePath } from './parts/chain';
 import { Album, type Sticker } from './album';
+import { Delivery, chooseBear, portrait, type Paint } from './delivery';
+import { displayBear, shopView } from './shop';
 import { Shelf } from './shelf';
 import { deleteInvention, loadInventions, saveInvention, toggleFavorite } from './inventions';
 import { capture, keepPlace, placeKept, restore, restoreWire, snapshot, type Invention } from './saves';
@@ -97,7 +99,7 @@ window.addEventListener('resize', () => {
     const scene = sceneId;
     const turn = performance.now();
     setTimeout(() => {
-      if (scene !== sceneId || input.touching || input.busy || lastTouch > turn || stage.ownLook > turn) return;
+      if (trip || scene !== sceneId || input.touching || input.busy || lastTouch > turn || stage.ownLook > turn) return;
       if (map) {
         map.refocus(true);
         focusPuzzle(currentHint);
@@ -272,8 +274,12 @@ const hud = new Hud(stage, {
   },
 });
 const album = new Album();
+const delivery = new Delivery();
+const shop = () => delivery.bear ?? (progress.done.has('factory') ? undefined : null);
 for (const m of MACHINES) if (progress.done.has(m.id)) album.earn(`machine:${m.id}`);
 const shelf = new Shelf(album, {
+  shop,
+  onTrip: visitShop,
   onSticker: (st, got) => {
     sfx.unlock();
     sfx.pop();
@@ -285,6 +291,7 @@ const shelf = new Shelf(album, {
   onAlbum: () => {
     sfx.unlock();
     sfx.pop();
+    if (shop() === undefined) return voice.say('bearChoose', 0);
     voice.say(album.count === album.total ? 'albumFull' : album.count ? 'album' : 'albumIntro', 0);
   },
   onInventions: (empty) => {
@@ -450,6 +457,7 @@ const input = new Input(stage, world, {
 stage.onResize = (flipped) => {
   drawTraces(traces);
   hud.layout();
+  if (trip) return frameShop();
   if (flipped) {
     if (map) map.refocus(true);
     else frameParts();
@@ -518,7 +526,8 @@ function mapDone(name: MapName) {
   const order: MapName[] = ['farm', 'city', 'factory'];
   const next = order.slice(order.indexOf(name) + 1).find((id) => HUD_MAPS.find((mp) => mp.id === id)?.open);
   const card = HUD_MAPS.find((mp) => mp.id === (next ?? 'lab'))!;
-  voice.say('mapAllDone', 0);
+  const choice = name === 'factory' ? chooseBear(visitShop) : undefined;
+  voice.say(choice ? 'bearChoose' : 'mapAllDone', 0);
   hud.showMapDone(MAPS[name].level.title, card, () => {
     sfx.pop();
     if (next) void startMap(next);
@@ -526,16 +535,99 @@ function mapDone(name: MapName) {
   }, () => {
     sfx.pop();
     void startMap(name, true);
-  });
+  }, choice);
 }
 
-async function startMap(name: MapName, fresh = false) {
+function visitShop(paint: Paint) {
+  sfx.unlock();
+  sfx.pop();
+  void startMap('city', false, paint);
+}
+
+let trip: { display: ReturnType<typeof displayBear>; elapsed: number; panel: HTMLElement } | undefined;
+function showTrip(display: ReturnType<typeof displayBear>, paint: Paint) {
+  const panel = document.createElement('section');
+  panel.className = 'shop-trip';
+  panel.setAttribute('aria-label', 'Поездка в город');
+  panel.innerHTML = `<div class="trip-label"><img src="${portrait(paint)}" alt="">Завод <span>→</span> Город</div>
+    <div class="trip-actions"><button class="trip-repeat" aria-label="Повторить поездку" hidden>⟲</button>
+    <button class="trip-play">Играть в городе ▶</button></div>`;
+  document.body.classList.add('on-trip');
+  document.getElementById('hud')!.append(panel);
+  const repeat = panel.querySelector<HTMLButtonElement>('.trip-repeat')!;
+  repeat.onclick = () => {
+    if (!trip) return;
+    trip.elapsed = 0;
+    display.pose(0);
+    repeat.hidden = true;
+    voice.say('bearRide', 0);
+  };
+  panel.querySelector<HTMLButtonElement>('.trip-play')!.onclick = () => {
+    closeTrip();
+    lastTouch = performance.now();
+    map?.refocus(true);
+    map?.replay();
+  };
+  trip = { display, elapsed: 0, panel };
+  mapFocus = null;
+  posts.update(world.parts);
+  fx.shine([]);
+  sfx.setHall(0);
+  sfx.setFan(0);
+  sfx.setWater(0);
+  sfx.setEngine(0);
+  sfx.setSiren(false);
+  sfx.setBuzzer(false);
+  sfx.tickBand({ melody: false, tuba: false, bells: false, maracas: false, piano: false, drum: false });
+  buzzerOn = false;
+  frameShop();
+  voice.say('bearRide', 0);
+}
+
+function frameShop() {
+  if (!trip) return;
+  stage.setInsets({ left: 6, right: 6, top: 42, bottom: 58 });
+  stage.frame(shopView, true, 106);
+}
+window.addEventListener('resize', frameShop);
+
+function closeTrip() {
+  if (!trip) return;
+  trip.display.pose(6);
+  const van = trip.display.van;
+  if (van) {
+    van.removeFromParent();
+    releaseScene([van], stage.scene);
+  }
+  trip.panel.remove();
+  document.body.classList.remove('on-trip');
+  trip = undefined;
+  hud.layout();
+  voice.stop();
+}
+
+function advanceTrip(dt: number) {
+  if (!trip) return;
+  const { elapsed, display, panel } = trip;
+  trip.elapsed += dt;
+  display.pose(trip.elapsed);
+  if (elapsed < 3.55 && trip.elapsed >= 3.55) {
+    fx.sparkle(display.stand.clone().setY(1.1), '#ffce57', 22, 1.05);
+    sfx.star();
+    voice.say('bearArrive', 0);
+  }
+  if (elapsed < 5.6 && trip.elapsed >= 5.6) panel.querySelector<HTMLButtonElement>('.trip-repeat')!.hidden = false;
+}
+
+async function startMap(name: MapName, fresh = false, shipment?: Paint) {
   hud.hideMapDone();
   const request = ++navigation;
   const def = MAPS[name];
+  const paint = name === 'city' ? shipment ?? delivery.bear : undefined;
   // The city's lawns borrow the farm's painted flowers and shrubs; the factory's yard the farm's grass and trees and the city's paving and road.
   await Promise.all([
     loadModels(def.models),
+    paint ? loadModels(shipment ? ['factory-product-bear', 'factory-delivery-lorry'] : ['factory-product-bear']) : null,
     loadGround(),
     loadKit(name),
     name === 'city' ? loadKit('farm', ['tuft-card', 'flower-card', 'shrub-card', 'blob-shadow']) : null,
@@ -568,7 +660,15 @@ async function startMap(name: MapName, fresh = false) {
       progress.done.add(name);
       saveProgress(progress);
       // Then the way on: the next map (or the workbench), or this one again.
-      setTimeout(() => map === m && mapDone(name), 3500);
+      // The closing line can outlast the celebration. Bound the wait if a
+      // browser's speech synthesiser never clears its speaking flag.
+      const until = performance.now() + 7000;
+      const offerNext = () => {
+        if (map !== m || request !== navigation) return;
+        if (voice.busy && performance.now() < until) setTimeout(offerNext, 120);
+        else mapDone(name);
+      };
+      setTimeout(offerNext, 3500);
     },
     helped: (who, at) => earnSticker(`${name}:${who}`, at.clone(), 1500),
     look: (at) => setTimeout(() => map === m && glance(at), 1200),
@@ -622,10 +722,23 @@ async function startMap(name: MapName, fresh = false) {
     if (kept.table) restore(world, kept.table);
     m.resume(kept.state);
   }
+  if (paint) {
+    const display = displayBear(paint, !!shipment, m.nightAmount);
+    m.scenery.add(display.root);
+    if (shipment) {
+      delivery.deliver(shipment);
+      // Initialise the map once, then hold its story and timers during the visit.
+      m.update(0);
+      hud.setMapMode(name, level.title);
+      showTrip(display, shipment);
+    }
+  }
   progress.place = name;
   saveProgress(progress);
   // Once per visit: tell them the map moves under the finger.
-  setTimeout(() => map === m && voice.say(def.move, 0), 9000);
+  if (!shipment) setTimeout(() => {
+    if (map === m && m.score[0] < m.score[1] && !voice.busy) voice.say(def.move, 0);
+  }, 9000);
   refreshTray();
   // The first one to help close up (start asked for it); the compass shows the whole map.
   levelStart = performance.now();
@@ -633,6 +746,7 @@ async function startMap(name: MapName, fresh = false) {
   setHint(null);
   // Back again: who is waiting for help says so; a new visit hears the welcome.
   keepPlay(true);
+  if (shipment) return;
   if (carryOn) m.replay();
   else voice.say(level.intro, 0);
 }
@@ -843,6 +957,7 @@ function replaceTable(next: TableKept | null) {
 }
 
 function changeScene() {
+  closeTrip();
   if (study) {
     study = undefined;
     controls.hidden = true;
@@ -1393,6 +1508,14 @@ function frame(now: number) {
   last = now;
   stage.update(dt);
   stage.busy = input.busy;
+  if (trip) {
+    sfx.watch();
+    advanceTrip(Math.min(realDt, 0.1));
+    fx.update(dt);
+    stage.render();
+    requestAnimationFrame(frame);
+    return;
+  }
   if (map) {
     map.carrying = input.carried?.kind ?? null;
     map.update(dt);

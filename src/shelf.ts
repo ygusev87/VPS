@@ -5,11 +5,14 @@ import type { Level } from './levels';
 import type { Invention } from './saves';
 import { ALL_ITEMS, GROUPS, itemKey } from './parts/catalog';
 import { replayable } from './experiment';
+import { chooseBear, postcard, type Paint } from './delivery';
 import { thumb } from './thumbs';
 
 export interface ShelfHooks {
   onSticker(s: Sticker, got: boolean): void;
   onAlbum(): void;
+  shop(): Paint | null | undefined;
+  onTrip(paint: Paint): void;
   onInventions(empty: boolean): void;
   /** Save a separate copy. Report storage errors separately from an empty table. */
   onSave(): 'saved' | 'empty' | 'full';
@@ -226,7 +229,21 @@ export class Shelf {
     this.albumSheet.querySelector('h2')!.innerHTML = `Мои наклейки <span class="sheet-sub">${a.count} из ${a.total}</span>`;
     this.albumSheet.querySelector('.sheet-body')!.innerHTML = `<div class="album-cover"><div class="album-tabs">${tabs}</div>
       <div class="sticker-tip" aria-live="polite"></div></div>${body}`;
-    this.albumSheet.querySelector('.sheet-body')!.scrollTop = 0;
+    const bodyEl = this.albumSheet.querySelector('.sheet-body')!;
+    const shop = this.hooks.shop();
+    const send = (paint: Paint) => {
+      this.albumSheet.hidden = true;
+      this.hooks.onTrip(paint);
+    };
+    if (shop !== null) {
+      const cover = bodyEl.querySelector('.album-cover')!;
+      if (this.page === 'factory' || !shop) cover.after(chooseBear(send));
+      if (shop) {
+        cover.insertAdjacentHTML('afterend', postcard(shop));
+        bodyEl.querySelector('.postcard')!.addEventListener('click', () => send(shop));
+      }
+    }
+    bodyEl.scrollTop = 0;
   }
 
   private label(s: Sticker) {

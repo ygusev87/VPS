@@ -9,6 +9,8 @@
 // it takes power only from the triangle socket; and a hoist, up and down by
 // another lever, lifts the finished boxes into the lorry.
 import * as THREE from 'three';
+import { paints } from './delivery';
+import { teddy } from './shop';
 import { groundMaterial, type GroundPlan } from './ground';
 import { cards, grassMaterial, hasKit, kitPieces, patches, ribbons, standees, tiledRects, toned } from './kit';
 import { type Hint } from './hints';
@@ -1355,7 +1357,7 @@ function dressToy(g: THREE.Group, look: ToyLook) {
   for (const c of g.children) c.visible = shown[c.name]?.includes(look) ?? false;
   const bear = g.getObjectByName('bear');
   if (!bear) return;
-  const tint = look === 'painted' ? ['#ff5fa8', '#5fc8ff', '#ffd23f', '#7dff6b'][Math.floor(Math.random() * 4)] : look === 'steel' ? '#b9c0c9' : null;
+  const tint = look === 'painted' ? paints[Math.floor(Math.random() * paints.length)].tint : look === 'steel' ? '#b9c0c9' : null;
   if (!tint && look !== 'turned') return;
   bear.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -1369,25 +1371,6 @@ function dressToy(g: THREE.Group, look: ToyLook) {
       m.material = c;
     } else m.material = mat(tint ?? '#d9a86c', 0.5, look === 'steel' ? 0.7 : 0);
   });
-}
-
-/** A stand-in teddy: body, head, ears, snout, paws. */
-function teddy(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const m = mat(color, 0.6);
-  const ball = (r: number, x: number, y: number, z: number) => {
-    const b = mesh(new THREE.SphereGeometry(r, 14, 10), m);
-    b.position.set(x, y, z);
-    g.add(b);
-  };
-  ball(0.22, 0, 0.28, 0);
-  ball(0.17, 0, 0.58, 0);
-  ball(0.07, -0.12, 0.72, 0);
-  ball(0.07, 0.12, 0.72, 0);
-  ball(0.07, 0, 0.55, 0.15);
-  for (const x of [-0.2, 0.2]) ball(0.08, x, 0.32, 0.05);
-  for (const x of [-0.12, 0.12]) ball(0.09, x, 0.08, 0.06);
-  return g;
 }
 
 /** A stand-in gift box with a bow. */

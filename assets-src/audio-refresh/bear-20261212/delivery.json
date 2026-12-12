@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-12",
+  "source": "ElevenLabs MCP",
+  "voice": "Lika - Soothing & calming",
+  "model": "eleven_v4",
+  "language": "ru",
+  "takesPerPhrase": 2,
+  "discountPercent": 50,
+  "limit": 10000,
+  "estimate": 130.0,
+  "launch": 130.0,
+  "completed": 130.0,
+  "reserved": 131.0,
+  "accountDebit": null,
+  "clips": [
+    {
+      "phraseId": "bearChoose",
+      "text": "Выбери мишку. Кого отправим в город?",
+      "take": 2,
+      "estimate": 36.0,
+      "launch": 36.0,
+      "completed": 36.0,
+      "source": {
+        "sha256": "cc856d7d18612bacc0c151047777a85de0e282d058ededa1435506bca70057f4",
+        "bytes": 61890,
+        "lufs": -24.93,
+        "peak": -8.81,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "2.720000"
+      },
+      "gainDb": 4.08,
+      "public": {
+        "sha256": "53fad859bb7e5e998b420f364e74987713fe8a5a8a8daceb574dea4cec607c18",
+        "bytes": 16940,
+        "lufs": -21.27,
+        "peak": -4.96,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "2.720000"
+      }
+    },
+    {
+      "phraseId": "bearRide",
+      "text": "Би-би! Везём мишку в магазин игрушек!",
+      "take": 1,
+      "estimate": 37.0,
+      "launch": 36.0,
+      "completed": 37.0,
+      "source": {
+        "sha256": "cfd3208cdd270f5f5378eb2caaf6a88bdd2dcdd7004d23299bea942dbde32e73",
+        "bytes": 64398,
+        "lufs": -22.69,
+        "peak": -9.54,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "2.880000"
+      },
+      "gainDb": 1.84,
+      "public": {
+        "sha256": "6bb160355059aeaf0d4994edd49fdebc96849e5eba7228e5c3230fc72b61e1e5",
+        "bytes": 17804,
+        "lufs": -21.29,
+        "peak": -7.98,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "2.880000"
+      }
+    },
+    {
+      "phraseId": "bearArrive",
+      "text": "Вот твой мишка у витрины! А в альбоме тебя ждёт открытка.",
+      "take": 1,
+      "estimate": 57.00000000000001,
+      "launch": 58.0,
+      "completed": 57.00000000000001,
+      "source": {
+        "sha256": "b1cbcc69a24f2325725c1f6fb6914b01be3913fc60e13268de987409c5db7d5e",
+        "bytes": 83624,
+        "lufs": -24.97,
+        "peak": -9.35,
+        "codec_name": "mp3",
+        "sample_rate": "44100",
+        "channels": 1,
+        "duration": "4.080000"
+      },
+      "gainDb": 4.12,
+      "public": {
+        "sha256": "824adcdeb41e9911c70bf9132a1fa514c875984997382ca60c7b186db1675660",
+        "bytes": 25004,
+        "lufs": -21.29,
+        "peak": -5.68,
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1,
+        "duration": "4.080000"
+      }
+    }
+  ]
+}

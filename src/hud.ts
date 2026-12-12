@@ -776,7 +776,7 @@ export class Hud {
    * Everyone on a map is helped: a card with a big star, the next place to go
    * (its picture) and a "play again" button, so the end is plain to see.
    */
-  showMapDone(title: string, next: { name: string; img: string }, onGo: () => void, onAgain: () => void) {
+  showMapDone(title: string, next: { name: string; img: string }, onGo: () => void, onAgain: () => void, choice?: HTMLElement) {
     this.hideMapDone();
     const c = document.createElement('div');
     c.className = 'map-done';
@@ -788,6 +788,10 @@ export class Hud {
     <button class="map-done-again" aria-label="Ещё раз"><span class="again-icon">⟲</span><span>Ещё раз</span></button>
   </div>
 </div>`;
+    if (choice) {
+      c.classList.add('has-bears');
+      c.querySelector('.map-done-row')!.before(choice);
+    }
     c.querySelector('.map-done-go')!.addEventListener('click', () => {
       this.hideMapDone();
       onGo();
